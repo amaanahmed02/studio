@@ -134,7 +134,7 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, role, isLoading, logout, logoutAndClearData } = useAuth();
+  const { user, role, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);

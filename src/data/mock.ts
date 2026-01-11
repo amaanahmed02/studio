@@ -62,21 +62,18 @@ const loadFromStorage = (): MockData => {
     }
 };
 
-// ** CRITICAL **: Ensures data is loaded into memory. Call this before any read/write operation.
 const ensureDataLoaded = () => {
     if (!mockData) {
         mockData = loadFromStorage();
     }
 };
 
-// Helper function to safely save data to localStorage and update in-memory mockData
 const persistAllData = () => {
     if (typeof window !== 'undefined' && mockData) {
         localStorage.setItem('mock-data-store-v1', JSON.stringify(mockData));
     }
 };
 
-// Function to force a data refresh from storage. Used after data modifications.
 const refreshData = () => {
     mockData = loadFromStorage();
 };
@@ -994,3 +991,19 @@ export const predefinedActivityTemplates = [
         criteria: designRubric
     },
 ];
+
+// This function is for development purposes to clear all mock data.
+export const clearAllMockData = () => {
+    if (typeof window !== 'undefined') {
+        localStorage.removeItem('mock-data-store-v1');
+        // Clear history for all users
+        Object.keys(localStorage).forEach(key => {
+            if (key.startsWith('recent-activity-history')) {
+                localStorage.removeItem(key);
+            }
+        });
+        mockData = null; // Force reload on next access
+        ensureDataLoaded();
+        console.log("All mock data has been cleared.");
+    }
+};

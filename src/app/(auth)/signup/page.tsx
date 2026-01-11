@@ -448,7 +448,7 @@ export default function SignupPage() {
           department,
           password,
           role,
-          registerNumber,
+          registerNumber: role === 'Student' ? registerNumber : undefined,
       });
     } catch (error) {
       toast({

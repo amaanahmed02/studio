@@ -38,8 +38,7 @@ interface AppHeaderProps {
 }
 
 export default function AppHeader({ userName, onMenuButtonClick, studentRecord }: AppHeaderProps) {
-  const { user, logout, logoutAndClearData } = useAuth();
-  const [showClearDataAlert, setShowClearDataAlert] = useState(false);
+  const { user, logout } = useAuth();
   const isMobile = useIsMobile();
 
 
@@ -89,34 +88,11 @@ export default function AppHeader({ userName, onMenuButtonClick, studentRecord }
                   <LogOut className="mr-2 h-4 w-4" />
                   <span>Log out</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowClearDataAlert(true)} className="text-destructive focus:text-destructive-foreground focus:bg-destructive">
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  <span>Clear All Data</span>
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
       </header>
-      
-      <AlertDialog open={showClearDataAlert} onOpenChange={setShowClearDataAlert}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center"><AlertTriangle className="mr-2 h-6 w-6 text-destructive"/>Confirm Data Deletion</AlertDialogTitle>
-            <AlertDialogDescription>
-                Are you sure you want to clear all data? This will permanently delete all mock users, projects, students, and evaluations for everyone and reset the application to its initial state. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={logoutAndClearData} className={cn(
-                "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            )}>
-              Clear All Data & Log Out
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

@@ -1,12 +1,12 @@
 
-
-"use client";
+'use client';
 
 import type { User, UserRole } from '@/types';
 import React, { createContext, useContext, useState, ReactNode, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { addMockUser, getUserByEmail, addMockStudent } from '@/data/mock';
 import { useToast } from '@/hooks/use-toast';
+import { createClient } from '@/lib/supabase/client';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 // Extend the signup data type to include optional registerNumber
 type SignupData = Omit<User, 'id'> & { 
@@ -19,8 +19,7 @@ interface AuthContextType {
   role: UserRole | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void; // This will now be the "keep data" logout
-  logoutAndClearData: () => void; // This is the "clear all" function
+  logout: () => void;
   signup: (userData: SignupData) => Promise<void>;
 }
 
@@ -28,113 +27,143 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true); // For initial page load check
+  const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const { toast } = useToast();
+  const supabase = createClient();
 
+  // Fetches user profile from 'profiles' table
+  const fetchUserProfile = useCallback(async (supabaseUser: SupabaseUser): Promise<User | null> => {
+    const { data: profile, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', supabaseUser.id)
+      .single();
+
+    if (error && error.code !== 'PGRST116') { // PGRST116: single() found no rows
+      console.error('Error fetching user profile:', error);
+      return null;
+    }
+    
+    // Combine Supabase auth data with profile data
+    return profile ? {
+      id: supabaseUser.id,
+      email: supabaseUser.email || null,
+      name: profile.name || supabaseUser.email,
+      role: profile.role,
+      institution: profile.institution,
+      department: profile.department,
+      academicYear: profile.academicYear,
+      session: profile.session,
+      semester: profile.semester,
+    } : null;
+  }, [supabase]);
+
+  // Effect to listen for auth state changes
   useEffect(() => {
-    // Check for a logged-in user in localStorage on initial load
-    try {
-      const storedUserJson = localStorage.getItem('mock-user-profile');
-      if (storedUserJson) {
-        const storedUser = JSON.parse(storedUserJson);
-        setUser(storedUser);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      setIsLoading(true);
+      if (session?.user) {
+        const userProfile = await fetchUserProfile(session.user);
+        setUser(userProfile);
+      } else {
+        setUser(null);
       }
-    } catch (e) {
-      console.error("Failed to parse user from localStorage", e);
-      localStorage.removeItem('mock-user-profile');
-    } finally {
       setIsLoading(false);
-    }
-  }, []);
-  
-  const signup = useCallback(async (userData: SignupData) => {
-    const { password, role, registerNumber, ...newUserProfile } = userData;
+    });
 
-    if (!role) {
-      throw new Error("Role is not specified.");
-    }
-    
-    if (getUserByEmail(newUserProfile.email || '')) {
-      throw new Error("A user with this email already exists.");
-    }
-
-    const newUser: User = {
-        id: `user-${Date.now()}`,
-        role: role,
-        ...newUserProfile,
+    return () => {
+      subscription.unsubscribe();
     };
-    
-    addMockUser(newUser, password);
+  }, [supabase, fetchUserProfile]);
 
+  const signup = useCallback(async (userData: SignupData) => {
+    const { email, password, name, role, institution, department, academicYear, session, semester, registerNumber } = userData;
+
+    if (!email || !password) {
+        throw new Error("Email and password are required.");
+    }
+    
+    // Step 1: Sign up the user in Supabase Auth
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name: name,
+        },
+      },
+    });
+
+    if (authError || !authData.user) {
+      throw new Error(authError?.message || "An unexpected error occurred during signup.");
+    }
+    
+    const userId = authData.user.id;
+
+    // Step 2: Create a corresponding profile in the `profiles` table
+    const { error: profileError } = await supabase.from('profiles').insert({
+      id: userId,
+      email,
+      name,
+      role,
+      institution,
+      department,
+      academicYear,
+      session,
+      semester,
+    });
+
+    if (profileError) {
+      // Optional: attempt to clean up the auth user if profile creation fails
+      // await supabase.auth.admin.deleteUser(userId); // This requires admin privileges, usually run in a server-side function
+      throw new Error(profileError.message || "Failed to create user profile.");
+    }
+
+    // Step 3 (for Students): Create a corresponding entry in the `students` table
     if (role === 'Student') {
         if (!registerNumber) {
             throw new Error("Register Number is required for student signup.");
         }
-        
-        const studentData = {
-            name: newUser.name || '',
-            email: newUser.email,
+        const { error: studentError } = await supabase.from('students').insert({
+            // Assuming `students` table has these columns
+            id: userId, // Using the auth user ID as the primary key for simplicity
             rollNo: registerNumber,
-            userId: newUser.id, // Ensure userId is linked
-        };
-
-        const studentFilters = {
-            institution: newUser.institution || '',
-            academicYear: newUser.academicYear || '2024-2025', // Fallback
-            session: newUser.session || 'Odd', // Fallback
-            semester: newUser.semester || '1' // Fallback
-        };
-        
-        addMockStudent(studentData, studentFilters);
+            name: name,
+            email: email,
+            institution: institution,
+            academicYear: academicYear,
+            session: session,
+            semester: semester,
+        });
+        if (studentError) {
+             throw new Error(studentError.message || "Failed to create student record.");
+        }
     }
 
     toast({
-        title: "Account Created",
-        description: "Your account has been created successfully. Please log in."
+      title: "Account Created",
+      description: "Please check your email to verify your account and then log in."
     });
     
     router.push('/login');
-  }, [toast, router]);
+  }, [supabase, toast, router]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const foundUser = getUserByEmail(email);
-
-    if (foundUser && foundUser.password === password) {
-        const { password: _, ...userProfile } = foundUser;
-
-        localStorage.setItem('mock-user-profile', JSON.stringify(userProfile));
-        setUser(userProfile);
-        router.push('/dashboard');
-    } else {
-        throw new Error("Invalid email or password.");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      throw new Error(error.message || "Invalid email or password.");
     }
-  }, [router]);
+    // The onAuthStateChange listener will handle setting user state and redirection
+    router.push('/dashboard');
+  }, [supabase, router]);
 
-  const logout = useCallback(() => {
-    // This function just logs the user out but keeps data.
-    localStorage.removeItem('mock-user-profile');
+  const logout = useCallback(async () => {
+    await supabase.auth.signOut();
     setUser(null);
     router.push('/login');
-  }, [router]);
+  }, [supabase, router]);
 
-
-  const logoutAndClearData = useCallback(() => {
-    // Clear all application data from localStorage
-    localStorage.removeItem('mock-user-profile');
-    localStorage.removeItem('mock-data-store-v1');
-
-    // Clear history for all users
-    Object.keys(localStorage).forEach(key => {
-        if (key.startsWith('recent-activity-history')) {
-            localStorage.removeItem(key);
-        }
-    });
-
-    setUser(null);
-    // Force a reload to ensure all states are cleared
-    window.location.href = '/login';
-  }, []);
 
   const authContextValue = useMemo(() => ({
     user,
@@ -142,9 +171,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading,
     login,
     logout,
-    logoutAndClearData,
     signup
-  }), [user, isLoading, login, logout, logoutAndClearData, signup]);
+  }), [user, isLoading, login, logout, signup]);
 
 
   return (
