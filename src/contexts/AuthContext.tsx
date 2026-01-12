@@ -101,15 +101,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
-    // 1. Sign up the user in Supabase Auth and set user_metadata
+    // 1. Sign up the user in Supabase Auth. The database trigger will handle creating the profile.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
-          name: name,
-          role: role,
-          institution: institution,
+          name,
+          role,
+          institution,
+          department,
+          // The following are set to defaults and can be updated in the user's profile later
+          academicYear: '2024-2025',
+          session: 'Odd',
+          semester: '1'
         }
       }
     });
@@ -120,28 +125,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const newUserId = authData.user.id;
 
-    // 2. CRITICAL FIX: Insert a corresponding record into the public.profiles table
-    const { error: profileError } = await supabase.from('profiles').insert({
-        id: newUserId,
-        email: email,
-        name: name,
-        role: role,
-        institution: institution,
-        department: department,
-        // Set default academic info, can be updated later
-        academicYear: '2024-2025', 
-        session: 'Odd',
-        semester: '1'
-    });
-
-    if (profileError) {
-        console.error("Failed to create user profile record:", profileError);
-        // This is a critical error. The user exists in auth but not in profiles.
-        // For a production app, you might want to try to delete the auth user here.
-        throw new Error("Failed to save user profile. Please contact support.");
-    }
-
-    // 3. If the user is a student, create a record in the students table
+    // 2. If the user is a student, create a record in the students table
     if (role === 'Student' && registerNumber) {
         const { error: studentInsertError } = await supabase
             .from('students')
@@ -163,7 +147,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }
     
-    // 4. Log the user out so they must verify their email before logging in.
+    // 3. Log the user out so they must verify their email before logging in.
     await supabase.auth.signOut();
     
     toast({
