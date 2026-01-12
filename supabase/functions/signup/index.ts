@@ -22,6 +22,7 @@ Deno.serve(async (req) => {
     
     // 3. Create the new user in Supabase Auth using the standard signUp method.
     // This correctly handles password hashing and email verification flow.
+    // We add `data` to ensure we can control confirmation behavior if needed.
     const { data: { user }, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -63,13 +64,14 @@ Deno.serve(async (req) => {
       const { error: studentError } = await supabaseAdmin
         .from('students')
         .insert({
-          userId: user.id,
+          "userId": user.id,
           rollNo: registerNumber,
           name,
           email,
           institution,
           department,
-          academicYear: 'N/A', // Set defaults as these aren't in signup form
+          // Set sensible defaults for fields not in the signup form
+          academicYear: '2024-2025', 
           session: 'Odd',
           semester: '1'
         });
@@ -88,6 +90,8 @@ Deno.serve(async (req) => {
     });
 
   } catch (err) {
+    // Log the actual error to the function logs for better debugging
+    console.error('Error in signup function:', err.message);
     return new Response(JSON.stringify({ error: err.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
