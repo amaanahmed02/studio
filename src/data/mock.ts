@@ -60,15 +60,6 @@ const refreshData = () => {
     mockData = loadFromStorage();
 };
 
-
-// --- User Management ---
-export const getUserByEmail = (email: string): (User & { password?: string }) | undefined => {
-    ensureDataLoaded();
-    return mockData?.users.find(u => u.email?.toLowerCase() === email.toLowerCase());
-};
-
-
-// --- Student Management ---
 type StudioFilter = { academicYear: string; session: SessionType; semester: string; institution: string; };
 
 export const getMockStudents = (filters: Partial<StudioFilter>, userRole: UserRole): Student[] => {
@@ -95,54 +86,6 @@ export const getMockStudents = (filters: Partial<StudioFilter>, userRole: UserRo
     );
 }
 
-export const addMockStudent = (studentData: Omit<Student, 'id'>, filters: StudioFilter) => {
-    ensureDataLoaded();
-    if (!mockData) return;
-    const newStudent: Student = {
-        id: `s${Date.now()}`,
-        ...studentData,
-        ...filters
-    };
-    mockData.students.push(newStudent);
-    persistAllData();
-    refreshData();
-};
-
-export const addMockStudents = (newStudents: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>[], filters: StudioFilter): number => {
-  ensureDataLoaded();
-  if (!mockData) return 0;
-  const studioStudents = getMockStudents(filters, 'Faculty'); // Use faculty role to get institution-specific students
-  const existingRollNos = new Set(studioStudents.map(s => s.rollNo.toLowerCase()));
-  let addedCount = 0;
-  
-  newStudents.forEach(newStudent => {
-    if (!existingRollNos.has(newStudent.rollNo.toLowerCase())) {
-      const studentToAdd: Student = {
-        id: `s${Date.now()}${Math.random()}`,
-        ...newStudent,
-        ...filters,
-      };
-      mockData!.students.push(studentToAdd);
-      existingRollNos.add(studentToAdd.rollNo.toLowerCase());
-      addedCount++;
-    }
-  });
-
-  if (addedCount > 0) {
-    persistAllData();
-    refreshData();
-  }
-  return addedCount;
-};
-
-export const removeMockStudent = (studentId: string) => {
-  ensureDataLoaded();
-  if (!mockData) return;
-  mockData.students = mockData.students.filter(s => s.id !== studentId);
-  persistAllData();
-  refreshData();
-};
-
 // --- Data Retrieval Functions ---
 export const getAllInstitutions = (): string[] => {
     ensureDataLoaded();
@@ -163,6 +106,7 @@ export const getActivityById = (activityId: string): Activity | undefined => {
 };
 export const getStudentById = (studentId: string): Student | undefined => {
     ensureDataLoaded();
+    // This will now fetch from supabase, but we keep the mock as a fallback for other pages until they are migrated
     return mockData?.students.find(s => s.id === studentId);
 }
 export const getStudentByUserId = (userId?: string): Student | undefined => {

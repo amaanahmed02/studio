@@ -1,11 +1,11 @@
 
 
 "use client";
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { getMockStudents, getMockProjects, getStudentActivityStatus, getProjectStudentScores, getActivityClassAverages } from '@/data/mock';
+import { getStudentActivityStatus, getProjectStudentScores, getActivityClassAverages } from '@/data/mock';
 import type { Activity, ActivityStatus, Student, Project, SessionType } from '@/types';
 import { ClipboardCheck, CheckCircle, Clock, Edit, UserCheck, Folder, Activity as ActivityIcon, FileDown, BarChart2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import CriteriaPerformanceChart from '@/components/charts/CriteriaPerformanceChart';
 import html2canvas from 'html2canvas';
 import { createRoot } from 'react-dom/client';
+import { createClient } from '@/lib/supabase/client';
 
 
 type StatusFilter = ActivityStatus['status'] | 'All';
@@ -35,6 +36,7 @@ export default function EvaluationPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const supabase = createClient();
   
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(searchParams.get('projectId'));
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(searchParams.get('activityId'));
@@ -44,6 +46,8 @@ export default function EvaluationPage() {
 
   const [studioProjects, setStudioProjects] = useState<Project[]>([]);
   const [studioStudents, setStudioStudents] = useState<Student[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [loadingStudents, setLoadingStudents] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
@@ -51,23 +55,43 @@ export default function EvaluationPage() {
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
 
   const [activityDetail, setActivityDetail] = useState<{ activityId: string, activityName: string } | null>(null);
-  
-  useEffect(() => {
-    if (filtersSet && effectiveInstitution && role) {
-        setStudioProjects(getMockProjects({
-            academicYear, 
-            session, 
-            semester, 
-            institution: effectiveInstitution 
-        }, role));
-        setStudioStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution }, role));
-    } else {
+
+  const fetchProjects = useCallback(async () => {
+    if (!filtersSet || !effectiveInstitution) {
         setStudioProjects([]);
-        setStudioStudents([]);
-        setSelectedProjectId(null);
-        setSelectedActivityId(null);
+        return;
+    };
+    setLoadingProjects(true);
+    const { data, error } = await supabase.from('projects').select('*, activities(*)').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution);
+    if (error) {
+        toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
+        setStudioProjects([]);
+    } else {
+        setStudioProjects(data as Project[]);
     }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, role]);
+    setLoadingProjects(false);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+
+  const fetchStudents = useCallback(async () => {
+    if (!filtersSet || !effectiveInstitution) {
+        setStudioStudents([]);
+        return;
+    };
+    setLoadingStudents(true);
+    const { data, error } = await supabase.from('students').select('*').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution);
+    if (error) {
+        toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
+        setStudioStudents([]);
+    } else {
+        setStudioStudents(data as Student[]);
+    }
+    setLoadingStudents(false);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+
+  useEffect(() => {
+    fetchProjects();
+    fetchStudents();
+  }, [fetchProjects, fetchStudents]);
 
 
   useEffect(() => {
@@ -317,9 +341,9 @@ export default function EvaluationPage() {
                         <Label htmlFor="project-select" className="flex items-center text-sm font-medium">
                           <Folder className="mr-2 h-4 w-4" /> Select Project
                         </Label>
-                        <Select onValueChange={(id) => handleProjectOrActivitySelection('project', id)} value={selectedProjectId || ""} disabled={!filtersSet}>
+                        <Select onValueChange={(id) => handleProjectOrActivitySelection('project', id)} value={selectedProjectId || ""} disabled={!filtersSet || loadingProjects}>
                           <SelectTrigger id="project-select" className="w-full bg-background">
-                            <SelectValue placeholder="Choose a project..." />
+                            <SelectValue placeholder={loadingProjects ? "Loading projects..." : "Choose a project..."} />
                           </SelectTrigger>
                           <SelectContent>
                             {studioProjects.map(project => (
@@ -393,6 +417,12 @@ export default function EvaluationPage() {
                   <div className="text-center py-10">Loading project scores...</div>
                )
             ) : selectedActivity ? (
+              loadingStudents ? (
+                <div className="flex items-center justify-center py-10">
+                   <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                   <p className="ml-3">Loading students...</p>
+                </div>
+              ) : (
               <div className="mt-6">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
                     <div>
@@ -471,6 +501,7 @@ export default function EvaluationPage() {
                   </Table>
                 </div>
               </div>
+              )
             ) : (
               <div className="text-center py-10">
                 <ClipboardCheck className="mx-auto h-12 w-12 text-muted-foreground" />
@@ -510,6 +541,7 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
 
     useEffect(() => {
         if (open) {
+            // This logic will need to be migrated to Supabase
             const data = getActivityClassAverages(activityId, studioFilters);
             setChartData(data);
         }

@@ -1,11 +1,10 @@
 
-
 "use client";
 
-import React, { useMemo, useEffect, useRef } from 'react';
+import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getStudentById, getStudentEvaluation, getMockProjects } from '@/data/mock';
+import { getStudentEvaluation, getMockProjects } from '@/data/mock';
 import type { Student, SessionType } from '@/types';
 import { evaluationLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -19,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import html2canvas from 'html2canvas';
+import { createClient } from '@/lib/supabase/client';
 
 const StackedCriteriaChart = dynamic(() => import('@/components/charts/StackedCriteriaChart'), {
   ssr: false,
@@ -39,14 +39,37 @@ export default function StudentProfilePage() {
   const { user, role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const supabase = createClient();
   const chartRef = useRef<HTMLDivElement>(null);
-  const [isExporting, setIsExporting] = React.useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [student, setStudent] = useState<Student | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const student: Student | undefined = useMemo(() => getStudentById(studentId), [studentId]);
   const activityIdFromQuery = searchParams.get('activityId');
 
+  const fetchStudent = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+        .from('students')
+        .select('*')
+        .eq('id', studentId)
+        .single();
+    if (error) {
+        toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+        setStudent(null);
+    } else {
+        setStudent(data);
+    }
+    setLoading(false);
+  }, [studentId, supabase, toast]);
+  
   useEffect(() => {
-    if (role === 'Student' && user?.id !== student?.userId) {
+    fetchStudent();
+  }, [fetchStudent]);
+  
+
+  useEffect(() => {
+    if (role === 'Student' && user?.id && student && student.userId && student.userId !== user.id) {
       toast({
         title: "Access Denied",
         description: "You can only view your own performance report.",
@@ -59,12 +82,13 @@ export default function StudentProfilePage() {
   const evaluatedActivitiesData = useMemo(() => {
     if (!student) return [];
 
+    // This part will need to be fully migrated to Supabase later
     const relevantProjects = getMockProjects({
         academicYear: student.academicYear,
         session: student.session as SessionType,
         semester: student.semester,
         institution: student.institution
-    }, 'Student'); // Role doesn't matter much here, filters are key
+    }, 'Student');
 
     let activities = relevantProjects.flatMap(project => project.activities);
     
@@ -230,6 +254,15 @@ export default function StudentProfilePage() {
     setIsExporting(false);
   };
   
+  if (loading) {
+    return (
+        <div className="flex min-h-[calc(100vh-theme(spacing.32))] items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            <p className="ml-4 text-lg">Loading Student Report...</p>
+        </div>
+    );
+  }
+
   if (!student) {
     return <div className="p-4 text-center">Student not found.</div>;
   }
@@ -299,6 +332,4 @@ export default function StudentProfilePage() {
     </div>
   );
 }
-
-
 

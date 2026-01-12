@@ -1,45 +1,69 @@
 
 "use client";
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getStudentByUserId } from '@/data/mock';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { createClient } from '@/lib/supabase/client';
+import type { Student } from '@/types';
+
 
 export default function MyProgressRedirectPage() {
   const { user, role, isLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const supabase = createClient();
+  const [student, setStudent] = useState<Student | null>(null);
+  const [isFetchingStudent, setIsFetchingStudent] = useState(true);
 
   useEffect(() => {
     if (isLoading) {
-      return; // Wait until authentication is resolved
+      return;
     }
-
     if (role !== 'Student' || !user) {
-      // This should ideally not be hit due to layout checks, but as a safeguard:
       router.replace('/dashboard');
       return;
     }
 
-    // Find the student record associated with the logged-in user
-    const studentRecord = getStudentByUserId(user.id);
+    const fetchStudent = async () => {
+        setIsFetchingStudent(true);
+        const { data, error } = await supabase
+            .from('students')
+            .select('*')
+            .eq('userId', user.id)
+            .single();
 
-    if (studentRecord) {
-      // Redirect to the canonical student profile page
-      router.replace(`/dashboard/students/${studentRecord.id}`);
-    } else {
-      // Handle the case where no student record is found for the user
-      toast({
-        title: "Student Record Not Found",
-        description: "We could not find your performance data. Please contact support.",
-        variant: "destructive"
-      });
-      router.replace('/dashboard');
+        if (error && error.code !== 'PGRST116') {
+             toast({
+                title: "Error",
+                description: "Could not find your performance data. Please contact support.",
+                variant: "destructive"
+            });
+            router.replace('/dashboard');
+        } else if (data) {
+            setStudent(data);
+        } else {
+             toast({
+                title: "Student Record Not Found",
+                description: "We could not find your performance data. Please contact support.",
+                variant: "destructive"
+            });
+            router.replace('/dashboard');
+        }
+        setIsFetchingStudent(false);
     }
-  }, [user, role, isLoading, router, toast]);
+    
+    fetchStudent();
+
+  }, [user, role, isLoading, router, toast, supabase]);
+
+  useEffect(() => {
+    if (student) {
+        router.replace(`/dashboard/students/${student.id}`);
+    }
+  }, [student, router]);
 
   // Display a loading state while the redirect is being processed
   return (

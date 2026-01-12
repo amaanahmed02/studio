@@ -1,7 +1,7 @@
 
 
 "use client";
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getActivityById, getStudentById, getStudentEvaluation, saveStudentEvaluation, getStudentActivityStatus, getProjectByActivityId } from '@/data/mock';
@@ -11,13 +11,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Save, UserCircle, Calculator, Check, Circle, FileDown } from 'lucide-react';
+import { Save, UserCircle, Calculator, Check, Circle, FileDown, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { createClient } from '@/lib/supabase/client';
 
 
 const MAX_SCORE_PER_CRITERIA = Math.max(...evaluationLevels.map(l => l.score));
@@ -27,6 +28,7 @@ export default function StudentEvaluationPage() {
   const router = useRouter();
   const { user, role } = useAuth();
   const { toast } = useToast();
+  const supabase = createClient();
 
   const activityId = params.activityId as string;
   const studentId = params.studentId as string;
@@ -35,16 +37,27 @@ export default function StudentEvaluationPage() {
   const [student, setStudent] = useState<Student | null>(null);
   const [evaluation, setEvaluation] = useState<Partial<StudentEvaluation>>({});
   const [status, setStatus] = useState<ActivityStatus['status']>('In Progress');
-  
-  useEffect(() => {
-    if (role && role !== 'Admin' && role !== 'Faculty') {
-      router.replace('/dashboard');
-    }
-  }, [role, router]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    // This will be refactored to use Supabase later
     setActivity(getActivityById(activityId) || null);
-    setStudent(getStudentById(studentId) || null);
+
+    const { data: studentData, error: studentError } = await supabase
+      .from('students')
+      .select('*')
+      .eq('id', studentId)
+      .single();
+
+    if (studentError) {
+      toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+      setStudent(null);
+    } else {
+      setStudent(studentData);
+    }
+    
+    // Will be refactored
     const existingEval = getStudentEvaluation(studentId, activityId);
     if (existingEval) {
       setEvaluation(JSON.parse(JSON.stringify(existingEval))); // deep copy
@@ -58,11 +71,23 @@ export default function StudentEvaluationPage() {
       });
     }
 
+    // Will be refactored
     const existingStatus = getStudentActivityStatus(studentId, activityId);
     if (existingStatus) {
         setStatus(existingStatus.status);
     }
-  }, [activityId, studentId]);
+    setLoading(false);
+  }, [activityId, studentId, supabase, toast]);
+  
+  useEffect(() => {
+    if (role && role !== 'Admin' && role !== 'Faculty') {
+      router.replace('/dashboard');
+    }
+  }, [role, router]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const totalScore = useMemo(() => {
     if (!activity || !evaluation.criteriaEvaluations) return 0;
@@ -86,6 +111,15 @@ export default function StudentEvaluationPage() {
   useEffect(() => {
     setEvaluation(prev => ({...prev, totalScore: totalScore }));
   }, [totalScore]);
+
+  if (loading) {
+    return (
+        <div className="flex items-center justify-center p-8">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="ml-3">Loading evaluation details...</p>
+        </div>
+    );
+  }
 
   if (role && role !== 'Admin' && role !== 'Faculty') {
     return <div className="p-4">Access Denied. Redirecting...</div>;

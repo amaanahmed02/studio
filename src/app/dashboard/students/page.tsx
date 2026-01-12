@@ -1,15 +1,13 @@
 
-
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { PlusCircle, Search, Upload, Trash2, ExternalLink, Edit3, Users } from 'lucide-react';
+import { PlusCircle, Search, Upload, Trash2, ExternalLink, Edit3, Users, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { getMockStudents, removeMockStudent, addMockStudents, addMockStudent } from '@/data/mock';
 import type { Student } from '@/types';
 import {
   Dialog,
@@ -26,8 +24,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useFilters } from '@/contexts/FilterContext';
+import { createClient } from '@/lib/supabase/client';
 
 const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStudent: (student: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState('');
@@ -44,7 +42,6 @@ const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStude
     setName('');
     setRollNo('');
     setOpen(false);
-    toast({ title: "Success", description: "Student added successfully." });
   };
 
   return (
@@ -95,7 +92,6 @@ const EditStudentForm = React.memo(({ student, onEditStudent, open, setOpen }: {
     }
     onEditStudent(student.id, { name, rollNo });
     setOpen(false);
-    toast({ title: "Success", description: "Student updated successfully." });
   };
 
   return (
@@ -130,6 +126,7 @@ EditStudentForm.displayName = 'EditStudentForm';
 
 export default function StudentListPage() {
   const [students, setStudents] = useState<Student[]>([]);
+  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
   const [studentToRemove, setStudentToRemove] = useState<Student | null>(null);
@@ -139,9 +136,37 @@ export default function StudentListPage() {
   const { user, role } = useAuth();
   const { academicYear, session, semester, institution, filtersSet } = useFilters();
   const router = useRouter();
+  const supabase = createClient();
 
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
+  const fetchStudents = useCallback(async () => {
+    if (!filtersSet || !effectiveInstitution) {
+        setStudents([]);
+        return;
+    };
+
+    setLoading(true);
+    let query = supabase
+        .from('students')
+        .select('*')
+        .eq('academicYear', academicYear)
+        .eq('session', session)
+        .eq('semester', semester)
+        .eq('institution', effectiveInstitution);
+    
+    const { data, error } = await query;
+    
+    if (error) {
+        console.error('Error fetching students:', error);
+        toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
+        setStudents([]);
+    } else {
+        setStudents(data as Student[]);
+    }
+    setLoading(false);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
       router.replace('/dashboard');
@@ -149,46 +174,59 @@ export default function StudentListPage() {
   }, [role, router]);
 
   useEffect(() => {
-    if (filtersSet && effectiveInstitution && role) {
-        setStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution }, role));
-    } else {
-        setStudents([]);
-    }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, role]);
+    fetchStudents();
+  }, [fetchStudents]);
 
   if (role !== 'Admin' && role !== 'Faculty') {
     return <div className="p-4">Access Denied. You must be an Admin or Faculty to view this page.</div>;
   }
   if (!user) return null;
 
-  const handleAddStudent = (newStudentData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
-    if (!filtersSet || !effectiveInstitution || !role) return;
-    addMockStudent(newStudentData, { academicYear, session, semester, institution: effectiveInstitution });
-    setStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution }, role));
+  const handleAddStudent = async (newStudentData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
+    if (!filtersSet || !effectiveInstitution) return;
+    const { error } = await supabase.from('students').insert([{
+        ...newStudentData,
+        academicYear,
+        session,
+        semester,
+        institution: effectiveInstitution,
+    }]);
+
+    if (error) {
+        toast({ title: "Error", description: `Could not add student. ${error.message}`, variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Student added successfully." });
+        fetchStudents();
+    }
   };
   
-  const handleEditStudent = (studentId: string, updatedData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
-    const student = students.find(s => s.id === studentId);
-    if(student){
-        Object.assign(student, updatedData);
+  const handleEditStudent = async (studentId: string, updatedData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
+    const { error } = await supabase.from('students').update(updatedData).eq('id', studentId);
+    if (error) {
+        toast({ title: "Error", description: `Could not update student. ${error.message}`, variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Student updated successfully." });
+        fetchStudents();
     }
-    setStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution! }, role!));
     setStudentToEdit(null);
   };
 
-  const handleRemoveStudent = (studentId: string) => {
-    if (!filtersSet || !effectiveInstitution || !role) return;
-    removeMockStudent(studentId);
-    setStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution }, role));
-    setStudentToRemove(null); // Close confirmation dialog
-    toast({ title: "Success", description: "Student removed successfully." });
+  const handleRemoveStudent = async (studentId: string) => {
+    const { error } = await supabase.from('students').delete().eq('id', studentId);
+    if (error) {
+        toast({ title: "Error", description: `Could not remove student. ${error.message}`, variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Student removed successfully." });
+        fetchStudents();
+    }
+    setStudentToRemove(null);
   };
 
   const filteredStudents = useMemo(() => {
     if (!filtersSet) return [];
     return students.filter(student =>
       student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      student.rollNo.toLowerCase().includes(searchTerm.toLowerCase())
+      (student.rollNo && student.rollNo.toLowerCase().includes(searchTerm.toLowerCase()))
     );
   }, [students, searchTerm, filtersSet]);
 
@@ -213,7 +251,7 @@ export default function StudentListPage() {
         return;
     }
     
-    const processData = (data: any[]) => {
+    const processData = async (data: any[]) => {
         if (!data || data.length === 0) {
             toast({ title: "Empty File", description: "The selected file is empty or could not be read.", variant: "destructive" });
             return;
@@ -235,29 +273,29 @@ export default function StudentListPage() {
           });
           return;
         }
-
-        const newStudents: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>[] = data.map((row: any) => ({
+        
+        const studentsToInsert = data.map((row: any) => ({
           name: row[nameHeader]?.toString().trim() || '',
           rollNo: row[rollNoHeader]?.toString().trim() || '',
+          academicYear,
+          session,
+          semester,
+          institution: effectiveInstitution,
         })).filter(student => student.name && student.rollNo);
 
-        if (newStudents.length === 0) {
+        if (studentsToInsert.length === 0) {
             toast({ title: "No Valid Data", description: "No valid student data found in the file.", variant: "destructive" });
             return;
         }
 
-        const addedCount = addMockStudents(newStudents, { academicYear, session, semester, institution: effectiveInstitution! });
-        
-        if (addedCount === 0) {
-            toast({ title: "No New Students Added", description: "All students from the file already exist for this academic session." });
-            return;
+        const { error } = await supabase.from('students').upsert(studentsToInsert, { onConflict: 'rollNo, academicYear, session, semester, institution' });
+
+        if (error) {
+             toast({ title: "Import Error", description: `Failed to import students. ${error.message}`, variant: "destructive" });
+        } else {
+             toast({ title: "Import Successful", description: `Student data has been imported/updated.` });
+             fetchStudents();
         }
-        
-        setStudents(getMockStudents({ academicYear, session, semester, institution: effectiveInstitution! }, role!)); 
-        toast({
-          title: "Import Successful",
-          description: `${addedCount} new student(s) have been added.`,
-        });
     };
 
     if (file.name.endsWith('.csv')) {
@@ -358,6 +396,11 @@ export default function StudentListPage() {
                         Please select all filters to view students.
                     </p>
                 </div>
+           ) : loading ? (
+              <div className="flex items-center justify-center py-16">
+                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                 <p className="ml-3">Loading students...</p>
+              </div>
            ) : (
             <div className="overflow-x-auto rounded-md">
               <Table>
