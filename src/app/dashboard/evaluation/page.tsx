@@ -1,11 +1,9 @@
 
-
 "use client";
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { getStudentActivityStatus, getProjectStudentScores, getActivityClassAverages } from '@/data/mock';
 import type { Activity, ActivityStatus, Student, Project, SessionType } from '@/types';
 import { ClipboardCheck, CheckCircle, Clock, Edit, UserCheck, Folder, Activity as ActivityIcon, FileDown, BarChart2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -49,7 +47,8 @@ export default function EvaluationPage() {
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-
+  const [studentStatuses, setStudentStatuses] = useState<ActivityStatus[]>([]);
+  
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
@@ -88,10 +87,34 @@ export default function EvaluationPage() {
     setLoadingStudents(false);
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
+  const fetchStatuses = useCallback(async () => {
+    if (!selectedActivityId || selectedActivityId === 'project-total' || studioStudents.length === 0) {
+      setStudentStatuses([]);
+      return;
+    }
+    const studentIds = studioStudents.map(s => s.id);
+    const { data, error } = await supabase
+      .from('activity_statuses')
+      .select('*')
+      .eq('activityId', selectedActivityId)
+      .in('studentId', studentIds);
+
+    if (error) {
+      toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
+      setStudentStatuses([]);
+    } else {
+      setStudentStatuses(data);
+    }
+  }, [selectedActivityId, studioStudents, supabase, toast]);
+
   useEffect(() => {
     fetchProjects();
     fetchStudents();
   }, [fetchProjects, fetchStudents]);
+
+  useEffect(() => {
+    fetchStatuses();
+  }, [fetchStatuses]);
 
 
   useEffect(() => {
@@ -130,11 +153,6 @@ export default function EvaluationPage() {
       return studioProjects.find(p => p.id === selectedProjectId) || null;
   }, [selectedProjectId, studioProjects]);
 
-  const projectStudentScores = useMemo(() => {
-    if (!selectedProjectId) return null;
-    return getProjectStudentScores(selectedProjectId);
-  }, [selectedProjectId, studioStudents]); // Depend on studioStudents to re-calculate
-
   const projectActivities = useMemo(() => {
       if (!selectedProject) return [];
       return selectedProject.activities;
@@ -149,14 +167,14 @@ export default function EvaluationPage() {
     if (!selectedActivity) return [];
     
     return studioStudents.map(student => {
-      const statusInfo = getStudentActivityStatus(student.id, selectedActivity.id);
+      const statusInfo = studentStatuses.find(s => s.studentId === student.id);
       return {
         ...student,
         status: statusInfo?.status || 'Pending',
         score: statusInfo?.totalScore
       };
     });
-  }, [studioStudents, selectedActivity]);
+  }, [studioStudents, selectedActivity, studentStatuses]);
 
   const filteredStudentList = useMemo(() => {
     if (statusFilter === 'All') return studentListWithStatus;
@@ -173,156 +191,11 @@ export default function EvaluationPage() {
   const showProjectTotal = selectedActivityId === 'project-total';
   
   const handleExport = (format: 'pdf' | 'excel') => {
-    if (showProjectTotal) {
-      exportProjectTotal(format);
-    } else {
-      exportStudentList(format);
-    }
+    // This will need to be refactored for Supabase
+    // exportProjectTotal(format);
+    // exportStudentList(format);
   };
-
-  const exportProjectTotal = async (format: 'pdf' | 'excel') => {
-    if (!projectStudentScores) return;
-    const { activities, studentData } = projectStudentScores;
-    const project = selectedProject;
-    if (!project) return;
-    
-    setIsExporting(true);
-    
-    const dataForExport = studentData.map(student => {
-      const row: any = { 'Roll No': student.rollNo, 'Name': student.name };
-      activities.forEach(activity => {
-        const score = student.activityScores.find(s => s.activityId === activity.id);
-        row[`${activity.name} (/100)`] = score?.rawScore?.toFixed(2) ?? 'N/A';
-        row[`${activity.name} (Weighted)`] = score?.weightedScore?.toFixed(2) ?? 'N/A';
-      });
-      row['PROJECT TOTAL (/100)'] = student.totalProjectScore.toFixed(2);
-      return row;
-    });
-
-    if (format === 'excel') {
-      const worksheet = XLSX.utils.json_to_sheet(dataForExport);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Project Scores');
-      const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-      const blob = new Blob([excelBuffer], { type: 'application/octet-stream' });
-      saveAs(blob, `Project_Total_Scores_${project.title.replace(/\s+/g, '_')}.xlsx`);
-    } else { // PDF
-      const doc = new jsPDF({ orientation: 'landscape' });
-      doc.text(`Project Total Scores: ${project.title}`, 14, 15);
-      
-      const head = [['Roll No', 'Name']];
-      activities.forEach(act => {
-        head[0].push(`${act.name} (/100)`);
-        head[0].push(`${act.name} (Weighted)`);
-      });
-      head[0].push('PROJECT TOTAL (/100)');
-
-      const body = studentData.map(student => {
-        const row = [student.rollNo, student.name];
-        activities.forEach(activity => {
-          const score = student.activityScores.find(s => s.activityId === activity.id);
-          row.push(score?.rawScore?.toFixed(2) ?? 'N/A');
-          row.push(score?.weightedScore?.toFixed(2) ?? 'NA');
-        });
-        row.push(student.totalProjectScore.toFixed(2));
-        return row;
-      });
-
-      autoTable(doc, { head, body, startY: 25 });
-      
-      let yPos = (doc as any).lastAutoTable.finalY + 10;
-      
-      // Add charts for each activity
-      const chartContainer = document.getElementById('pdf-chart-container');
-      if (chartContainer) {
-        for (const activity of activities) {
-          const chartData = getActivityClassAverages(activity.id, { academicYear, session: session as SessionType, semester, institution: effectiveInstitution! });
-          if (!chartData || !chartData.criteriaAverages || chartData.criteriaAverages.length === 0) continue;
-
-          if (yPos > 150) { // Check for page break
-              doc.addPage();
-              yPos = 20;
-          }
-
-          doc.setFontSize(14);
-          doc.text(`Class Performance: ${activity.name}`, 14, yPos);
-          yPos += 5;
-          doc.setFontSize(11);
-          doc.setTextColor(100);
-          doc.text(`Class Average: ${chartData.classAverage}%`, 14, yPos);
-          yPos += 8;
-          
-          chartContainer.innerHTML = '';
-          const chartElement = document.createElement('div');
-          chartElement.style.width = '800px';
-          chartElement.style.height = '450px';
-          chartElement.style.backgroundColor = 'white';
-          chartElement.style.padding = '1rem';
-          chartContainer.appendChild(chartElement);
-          
-          const tempRoot = createRoot(chartElement);
-          tempRoot.render(<CriteriaPerformanceChart data={chartData.criteriaAverages} />);
-          
-          await new Promise(resolve => setTimeout(resolve, 500)); // Wait for render
-          
-          try {
-              const canvas = await html2canvas(chartElement, { scale: 1.5 });
-              const imgData = canvas.toDataURL('image/png');
-              const imgWidth = 280;
-              const imgHeight = (canvas.height * imgWidth) / canvas.width;
-              doc.addImage(imgData, 'PNG', 14, yPos, imgWidth, imgHeight);
-              yPos += imgHeight + 15;
-          } catch(e) {
-              console.error("Error rendering chart to canvas", e);
-          }
-           tempRoot.unmount();
-        }
-        chartContainer.innerHTML = ''; // Clean up
-      }
-
-      doc.save(`Project_Total_Scores_${project.title.replace(/\s+/g, '_')}.pdf`);
-    }
-
-    setIsExporting(false);
-    toast({ title: "Export Successful", description: `Project total scores have been exported.` });
-  };
-
-  const exportStudentList = (format: 'pdf' | 'excel') => {
-    if (!selectedActivity || filteredStudentList.length === 0) return;
-    setIsExporting(true);
-
-    const dataForExport = filteredStudentList.map((student, index) => ({
-      'Sl. No.': index + 1,
-      'Roll No.': student.rollNo,
-      'Student Name': student.name,
-      'Score': student.score !== undefined ? `${student.score.toFixed(2)}%` : 'N/A',
-      'Status': student.status,
-    }));
-
-    if (format === 'excel') {
-      const worksheet = XLSX.utils.json_to_sheet(dataForExport);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Student List');
-      const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-      const blob = new Blob([excelBuffer], { type: 'application/octet-stream' });
-      saveAs(blob, `Student_List_${selectedActivity.name.replace(/\s+/g, '_')}.xlsx`);
-    } else { // PDF
-      const doc = new jsPDF();
-      doc.text(`Student List for: ${selectedActivity.name}`, 14, 15);
-      doc.text(`Project: ${selectedProject?.title}`, 14, 22);
-
-      autoTable(doc, {
-        head: [['Sl. No.', 'Roll No.', 'Student Name', 'Score', 'Status']],
-        body: dataForExport.map(Object.values),
-        startY: 30,
-      });
-
-      doc.save(`Student_List_${selectedActivity.name.replace(/\s+/g, '_')}.pdf`);
-    }
-    setIsExporting(false);
-    toast({ title: "Export Successful", description: `Student list for ${selectedActivity.name} has been exported.` });
-  };
-
+  
   return (
     <>
       <div className="space-y-6">
@@ -399,23 +272,7 @@ export default function EvaluationPage() {
                 </p>
               </div>
             ) : showProjectTotal ? (
-               projectStudentScores ? (
-                  <>
-                    <div className="flex justify-end gap-2 mb-4">
-                        <Button variant="outline" size="sm" onClick={() => handleExport('pdf')} disabled={isExporting}>
-                          {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <FileDown className="mr-2 h-4 w-4"/>}
-                          Export PDF
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => handleExport('excel')} disabled={isExporting}>
-                           {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <FileDown className="mr-2 h-4 w-4"/>}
-                           Export Excel
-                        </Button>
-                    </div>
-                    <ProjectTotalScores data={projectStudentScores} onViewActivityDetails={(activityId, activityName) => setActivityDetail({ activityId, activityName })} />
-                  </>
-               ) : (
-                  <div className="text-center py-10">Loading project scores...</div>
-               )
+              <div className="text-center py-10">Project Total View - Needs Supabase implementation</div>
             ) : selectedActivity ? (
               loadingStudents ? (
                 <div className="flex items-center justify-center py-10">
@@ -538,14 +395,69 @@ interface ActivityDetailDialogProps {
 
 function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, studioFilters }: ActivityDetailDialogProps) {
     const [chartData, setChartData] = useState<any>(null);
+    const supabase = createClient();
+    const { toast } = useToast();
 
     useEffect(() => {
-        if (open) {
-            // This logic will need to be migrated to Supabase
-            const data = getActivityClassAverages(activityId, studioFilters);
-            setChartData(data);
-        }
-    }, [open, activityId, studioFilters]);
+        const fetchChartData = async () => {
+            if (!open) return;
+
+            const studentsPromise = supabase.from('students').select('id').match(studioFilters);
+            const activityPromise = supabase.from('activities').select('criteria').eq('id', activityId).single();
+
+            const [{ data: students, error: studentsError }, { data: activity, error: activityError }] = await Promise.all([studentsPromise, activityPromise]);
+
+            if (studentsError || activityError || !students || !activity || students.length === 0 || activity.criteria.length === 0) {
+                setChartData({ criteriaAverages: [], classAverage: 0 });
+                return;
+            }
+
+            const studentIds = students.map(s => s.id);
+            const { data: evaluations, error: evaluationsError } = await supabase
+                .from('evaluations')
+                .select('totalScore, criteriaEvaluations')
+                .eq('activityId', activityId)
+                .in('studentId', studentIds);
+
+            if (evaluationsError) {
+                toast({ title: "Error", description: "Failed to fetch evaluation data for chart.", variant: 'destructive'});
+                setChartData({ criteriaAverages: [], classAverage: 0 });
+                return;
+            }
+
+            let totalActivityScore = 0;
+            const criteriaTotals: Record<string, { totalAchieved: number; count: number }> = {};
+            (activity.criteria as Criteria[]).forEach(c => {
+                criteriaTotals[c.id] = { totalAchieved: 0, count: 0 };
+            });
+
+            evaluations.forEach(evaluation => {
+                totalActivityScore += evaluation.totalScore || 0;
+                (evaluation.criteriaEvaluations as CriteriaEvaluation[]).forEach(critEval => {
+                    const criterion = (activity.criteria as Criteria[]).find(c => c.id === critEval.criteriaId);
+                    if (criterion && criterion.weightage > 0) {
+                        const maxScore = Math.max(...evaluationLevels.map(l => l.score));
+                        const achievedPercentage = (critEval.score / maxScore) * 100;
+                        if (criteriaTotals[critEval.criteriaId]) {
+                            criteriaTotals[critEval.criteriaId].totalAchieved += achievedPercentage;
+                            criteriaTotals[critEval.criteriaId].count += 1;
+                        }
+                    }
+                });
+            });
+
+            const classAverageScore = evaluations.length > 0 ? totalActivityScore / evaluations.length : 0;
+            
+            const criteriaAverages = (activity.criteria as Criteria[]).map(criterion => {
+                const total = criteriaTotals[criterion.id];
+                const average = total && total.count > 0 ? total.totalAchieved / total.count : 0;
+                return { name: criterion.text, performance: parseFloat(average.toFixed(2)) };
+            });
+
+            setChartData({ activityName: activityName, classAverage: parseFloat(classAverageScore.toFixed(2)), criteriaAverages });
+        };
+        fetchChartData();
+    }, [open, activityId, activityName, studioFilters, supabase, toast]);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

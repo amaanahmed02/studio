@@ -1,10 +1,8 @@
 
-
 "use client";
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getActivityById, getStudentById, getStudentEvaluation, saveStudentEvaluation, getStudentActivityStatus, getProjectByActivityId } from '@/data/mock';
 import type { Activity, Student, StudentEvaluation, CriteriaEvaluation, EvaluationLevelId, ActivityStatus } from '@/types';
 import { evaluationLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -41,26 +39,30 @@ export default function StudentEvaluationPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    // This will be refactored to use Supabase later
-    setActivity(getActivityById(activityId) || null);
+    
+    const activityPromise = supabase.from('activities').select('*').eq('id', activityId).single();
+    const studentPromise = supabase.from('students').select('*').eq('id', studentId).single();
+    const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).single();
+    const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).single();
 
-    const { data: studentData, error: studentError } = await supabase
-      .from('students')
-      .select('*')
-      .eq('id', studentId)
-      .single();
+    const [
+        { data: activityData, error: activityError },
+        { data: studentData, error: studentError },
+        { data: existingEval, error: evalError },
+        { data: existingStatus, error: statusError }
+    ] = await Promise.all([activityPromise, studentPromise, evaluationPromise, statusPromise]);
 
-    if (studentError) {
-      toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
-      setStudent(null);
-    } else {
-      setStudent(studentData);
+    if (activityError || studentError) {
+        toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
+        setLoading(false);
+        return;
     }
     
-    // Will be refactored
-    const existingEval = getStudentEvaluation(studentId, activityId);
+    setActivity(activityData as Activity);
+    setStudent(studentData);
+
     if (existingEval) {
-      setEvaluation(JSON.parse(JSON.stringify(existingEval))); // deep copy
+      setEvaluation(existingEval);
     } else {
       setEvaluation({
         studentId,
@@ -71,11 +73,10 @@ export default function StudentEvaluationPage() {
       });
     }
 
-    // Will be refactored
-    const existingStatus = getStudentActivityStatus(studentId, activityId);
     if (existingStatus) {
         setStatus(existingStatus.status);
     }
+    
     setLoading(false);
   }, [activityId, studentId, supabase, toast]);
   
@@ -151,7 +152,7 @@ export default function StudentEvaluationPage() {
     setEvaluation(prev => ({ ...prev, criteriaEvaluations: newCriteriaEvals }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!evaluation.criteriaEvaluations || evaluation.criteriaEvaluations.length !== activity.criteria.length) {
         toast({
             title: "Incomplete Evaluation",
@@ -161,22 +162,45 @@ export default function StudentEvaluationPage() {
         return;
     }
     
-    saveStudentEvaluation({
+    const evaluationToSave = {
         studentId: student.id,
         activityId: activity.id,
         criteriaEvaluations: evaluation.criteriaEvaluations,
         overallComment: evaluation.overallComment,
         totalScore: evaluation.totalScore, 
         evaluatorId: user?.id,
-    }, status);
+    };
+    
+    const { error: evalError } = await supabase.from('evaluations').upsert(evaluationToSave, { onConflict: 'studentId,activityId' });
+
+    if (evalError) {
+        toast({ title: "Error", description: "Failed to save evaluation.", variant: 'destructive'});
+        return;
+    }
+
+    const statusToSave = {
+        studentId: student.id,
+        activityId: activity.id,
+        status,
+        totalScore: evaluation.totalScore,
+        evaluatorId: user?.id,
+    };
+
+    const { error: statusError } = await supabase.from('activity_statuses').upsert(statusToSave, { onConflict: 'studentId,activityId' });
+
+    if (statusError) {
+        toast({ title: "Error", description: "Failed to update activity status.", variant: 'destructive'});
+        return;
+    }
+
 
     toast({
         title: "Evaluation Saved",
         description: `Evaluation for ${student.name} has been saved successfully.`
     });
     
-    const project = getProjectByActivityId(activityId);
-    const projectId = project ? project.id : null;
+    const { data: project, error: projectError } = await supabase.from('activities').select('project_id').eq('id', activityId).single();
+    const projectId = project ? project.project_id : null;
 
     if (projectId) {
       router.push(`/dashboard/evaluation?projectId=${projectId}&activityId=${activityId}`);
@@ -375,9 +399,5 @@ export default function StudentEvaluationPage() {
     </div>
   );
 }
-
-    
-
-
 
     

@@ -4,8 +4,7 @@
 import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getStudentEvaluation, getMockProjects } from '@/data/mock';
-import type { Student, SessionType } from '@/types';
+import type { Student, Activity, Project, Criteria, StudentEvaluation, SessionType } from '@/types';
 import { evaluationLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -44,66 +43,75 @@ export default function StudentProfilePage() {
   const [isExporting, setIsExporting] = useState(false);
   const [student, setStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
+  const [evaluatedActivitiesData, setEvaluatedActivitiesData] = useState<any[]>([]);
 
   const activityIdFromQuery = searchParams.get('activityId');
 
-  const fetchStudent = useCallback(async () => {
+  const fetchStudentAndEvaluations = useCallback(async () => {
+    if (!studentId) return;
     setLoading(true);
-    const { data, error } = await supabase
+
+    const { data: studentData, error: studentError } = await supabase
         .from('students')
         .select('*')
         .eq('id', studentId)
         .single();
-    if (error) {
+        
+    if (studentError || !studentData) {
         toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
         setStudent(null);
-    } else {
-        setStudent(data);
+        setLoading(false);
+        return;
     }
-    setLoading(false);
-  }, [studentId, supabase, toast]);
-  
-  useEffect(() => {
-    fetchStudent();
-  }, [fetchStudent]);
-  
+    setStudent(studentData);
 
-  useEffect(() => {
-    if (role === 'Student' && user?.id && student && student.userId && student.userId !== user.id) {
-      toast({
-        title: "Access Denied",
-        description: "You can only view your own performance report.",
-        variant: "destructive"
-      });
-      router.replace('/dashboard/my-progress');
+    const relevantProjectsQuery = supabase.from('projects').select('id, activities ( id, name, criteria )').match({
+        academicYear: studentData.academicYear,
+        session: studentData.session,
+        semester: studentData.semester,
+        institution: studentData.institution
+    });
+
+    let { data: projects, error: projectsError } = await relevantProjectsQuery;
+    if (projectsError) {
+        toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
+        setLoading(false);
+        return;
     }
-  }, [role, user, student, router, toast]);
-
-  const evaluatedActivitiesData = useMemo(() => {
-    if (!student) return [];
-
-    // This part will need to be fully migrated to Supabase later
-    const relevantProjects = getMockProjects({
-        academicYear: student.academicYear,
-        session: student.session as SessionType,
-        semester: student.semester,
-        institution: student.institution
-    }, 'Student');
-
-    let activities = relevantProjects.flatMap(project => project.activities);
     
+    let activities = (projects as Project[]).flatMap(project => project.activities);
+
     if (activityIdFromQuery) {
         activities = activities.filter(act => act.id === activityIdFromQuery);
     }
+    
+    const activityIds = activities.map(a => a.id);
+    if (activityIds.length === 0) {
+        setEvaluatedActivitiesData([]);
+        setLoading(false);
+        return;
+    }
 
-    return activities.map(activity => {
-        const evaluation = getStudentEvaluation(student.id, activity.id);
+    const { data: evaluations, error: evaluationsError } = await supabase
+        .from('evaluations')
+        .select('*')
+        .eq('studentId', studentId)
+        .in('activityId', activityIds);
+    
+    if (evaluationsError) {
+        toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
+        setLoading(false);
+        return;
+    }
+    
+    const processedData = activities.map(activity => {
+        const evaluation = evaluations.find(e => e.activityId === activity.id);
         if (!evaluation || evaluation.totalScore === undefined || activity.criteria.length === 0) {
           return null;
         }
 
-        const criteriaScores = activity.criteria.map(criterion => {
-          const critEval = evaluation.criteriaEvaluations.find(ce => ce.criteriaId === criterion.id);
+        const criteriaScores = (activity.criteria as Criteria[]).map(criterion => {
+          const critEval = (evaluation.criteriaEvaluations as any[]).find(ce => ce.criteriaId === criterion.id);
           let achieved = 0;
           if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
             achieved = parseFloat(((critEval.score / MAX_SCORE_PER_CRITERIA) * criterion.weightage).toFixed(2));
@@ -139,8 +147,29 @@ export default function StudentProfilePage() {
               isLowest: !allSame && c.performance === lowestPerf,
           })),
         };
-      }).filter(item => item !== null) as { name: string, totalAchieved: number, maxPossible: number, overallComment?: string, criteria: any[] }[];
-  }, [student, activityIdFromQuery]);
+      }).filter(item => item !== null);
+      
+    setEvaluatedActivitiesData(processedData as any[]);
+    setLoading(false);
+
+  }, [studentId, activityIdFromQuery, supabase, toast]);
+  
+  useEffect(() => {
+    fetchStudentAndEvaluations();
+  }, [fetchStudentAndEvaluations]);
+  
+
+  useEffect(() => {
+    if (role === 'Student' && user?.id && student && student.userId && student.userId !== user.id) {
+      toast({
+        title: "Access Denied",
+        description: "You can only view your own performance report.",
+        variant: "destructive"
+      });
+      router.replace('/dashboard/my-progress');
+    }
+  }, [role, user, student, router, toast]);
+
 
   const handleExportPdf = async () => {
     if (!student || evaluatedActivitiesData.length === 0) {
@@ -213,7 +242,7 @@ export default function StudentProfilePage() {
         yPos += 5;
 
         const tableColumn = ["Criterion", "Weightage (%)", "Achieved Score (%)"];
-        const tableRows: (string | number)[][] = activity.criteria.map(crit => [
+        const tableRows: (string | number)[][] = activity.criteria.map((crit: any) => [
             crit.name,
             `${crit.weightage.toFixed(2)}%`,
             `${crit.achieved.toFixed(2)}%`
@@ -333,3 +362,4 @@ export default function StudentProfilePage() {
   );
 }
 
+    
