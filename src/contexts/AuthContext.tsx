@@ -173,8 +173,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       throw new Error(error.message || "Invalid email or password.");
     }
     // onAuthStateChange handles fetching profile and setting state.
-    router.push('/dashboard');
-  }, [supabase, router]);
+    // The router push is now handled by the successful login setting the user state.
+  }, [supabase]);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
