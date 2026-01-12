@@ -101,15 +101,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
+    // 1. Sign up the user in Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-       options: {
+      options: {
+        // This metadata is added to the user's JWT upon login.
         data: {
           name: name,
           role: role,
           institution: institution,
-          department: department,
         }
       }
     });
@@ -117,18 +118,41 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (authError || !authData.user) {
       throw new Error(authError?.message || "An unexpected error occurred during signup.");
     }
+    
+    const newUserId = authData.user.id;
 
+    // 2. Insert a corresponding record into the public.profiles table
+    const { error: profileError } = await supabase.from('profiles').insert({
+        id: newUserId,
+        email: email,
+        name: name,
+        role: role,
+        institution: institution,
+        department: department,
+        // Set default academic info, can be updated later
+        academicYear: '2024-2025', 
+        session: 'Odd',
+        semester: '1'
+    });
+
+    if (profileError) {
+        console.error("Failed to create user profile record:", profileError);
+        // If profile creation fails, we should ideally clean up the auth user,
+        // but for now, we'll just throw the error.
+        throw new Error("Failed to save user profile. Please try again.");
+    }
+
+    // 3. If the user is a student, create a record in the students table
     if (role === 'Student' && registerNumber) {
         const { error: studentInsertError } = await supabase
             .from('students')
             .insert({
-                userId: authData.user.id,
+                userId: newUserId,
                 email: email,
                 name: name,
                 rollNo: registerNumber,
                 institution: institution,
                 department: department,
-                // These are placeholder, should be updated upon first login/selection
                 academicYear: '2024-2025',
                 session: 'Odd',
                 semester: '1'
@@ -136,12 +160,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         if (studentInsertError) {
              console.error("Failed to create student record during signup:", studentInsertError);
-             // Even if this fails, we let the signup proceed. The profile exists.
+             // This is not a critical failure for the auth flow, but should be logged.
         }
     }
     
-    // After successful signup, log the user out so they can log back in
-    // This ensures all JWT claims are correctly set on the first login.
+    // 4. Log the user out so they can log back in after verifying email.
     await supabase.auth.signOut();
     
     toast({
