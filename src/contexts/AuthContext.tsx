@@ -112,7 +112,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         // We only process the user when they are signed in or the session is refreshed.
-        // The SIGNED_IN event on signup is now handled by the signup function itself.
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
             await processUser(session?.user ?? null);
             if(session?.user && (window.location.pathname === '/login' || window.location.pathname === '/signup')) router.push('/dashboard');
@@ -152,40 +151,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { name, email, institution, department, password, role, registerNumber } = userData;
-
-    // Use the standard Supabase signUp method, passing extra data in the `options` field.
-    // The database trigger 'on_auth_user_created' will handle creating the profile.
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name,
-          role,
-          institution,
-          department,
-          registerNumber,
-        },
-      },
+    const { data, error } = await supabase.functions.invoke('signup', {
+      body: userData,
     });
 
     if (error) {
       throw new Error(error.message);
     }
 
-    if (!data.user) {
-        throw new Error('Signup succeeded but no user was returned.');
+    if (data?.error) {
+      throw new Error(data.error);
     }
     
-    // After signup, show a success message and guide the user to the login page.
     toast({
         title: "Signup Successful!",
         description: "Please check your email to verify your account before logging in.",
         duration: 10000,
     });
     
-    // Redirect to login page with a query param to show the "Check your email" alert.
     router.push('/login?signup=success');
   };
 

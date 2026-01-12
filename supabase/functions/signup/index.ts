@@ -13,6 +13,7 @@ Deno.serve(async (req) => {
     const { email, password, name, role, institution, department, registerNumber } = await req.json();
 
     // 2. Create a standard Supabase client to sign up the user.
+    // This is necessary to get the authorization context from the original request.
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
@@ -68,6 +69,9 @@ Deno.serve(async (req) => {
           email,
           institution,
           department,
+          academicYear: 'N/A', // Set defaults as these aren't in signup form
+          session: 'Odd',
+          semester: '1'
         });
 
       if (studentError) {
