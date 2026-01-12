@@ -1,102 +1,115 @@
--- Helper function to get a user's role from the profiles table
-create or replace function get_user_role(user_id uuid)
-returns text
-language plpgsql
-security definer set search_path = public
-as $$
-declare
-  user_role public.userrole;
-begin
-  select role into user_role from public.profiles where id = user_id;
-  return user_role::text;
-exception
-  when no_data_found then
-    return null;
-end;
-$$;
+-- This script sets up Row Level Security (RLS) for the entire application.
+-- It enables RLS on all tables and creates policies for different user roles.
+-- It also sets up a trigger to automatically create a user profile on signup.
 
--- Helper function to get a user's institution from the profiles table
-create or replace function get_user_institution(user_id uuid)
-returns text
-language plpgsql
-security definer set search_path = public
-as $$
-declare
-  user_institution text;
-begin
-  select institution into user_institution from public.profiles where id = user_id;
-  return user_institution;
-exception
-  when no_data_found then
-    return null;
-end;
-$$;
-
-
-/****************************************
-* PROFILES Table
-****************************************/
--- 1. Enable RLS
+-- 1. Enable RLS for all relevant tables
 alter table public.profiles enable row level security;
--- 2. Drop old policies
-drop policy if exists "Users can view their own profile." on public.profiles;
-drop policy if exists "Users can insert their own profile" on public.profiles;
-drop policy if exists "Users can update their own profiles" on public.profiles;
--- 3. Create new policies
--- Users can read their own profile
-create policy "Users can read their own profile" on public.profiles for select
-  using (auth.uid() = id);
--- Users can update their own profile
-create policy "Users can update their own profile" on public.profiles for update
-  using (auth.uid() = id);
-
-
-/****************************************
-* STUDENTS Table
-****************************************/
--- 1. Enable RLS
 alter table public.students enable row level security;
--- 2. Drop old policies
-drop policy if exists "Allow all access for admin users" on public.students;
+alter table public.projects enable row level security;
+alter table public.evaluations enable row level security;
+alter table public.activity_statuses enable row level security;
+
+-- 2. Drop all existing policies on the tables to ensure a clean slate
+drop policy if exists "Users can view their own profile" on public.profiles;
+drop policy if exists "Users can insert their own profile" on public.profiles;
+drop policy if exists "Users can update their own profile" on public.profiles;
+drop policy if exists "Admins can do anything" on public.profiles;
+
 drop policy if exists "Faculty can manage students in their institution" on public.students;
 drop policy if exists "Students can view their own record" on public.students;
--- 3. Create new policies
--- Admins have full access
-create policy "Admins have full access to students" on public.students for all
-  using (get_user_role(auth.uid()) = 'Admin');
--- Faculty can manage students in their own institution
-create policy "Faculty can manage students in their institution" on public.students for all
-  using (get_user_role(auth.uid()) = 'Faculty' and get_user_institution(auth.uid()) = institution);
--- Students can read their own student record
-create policy "Students can read their own record" on public.students for select
-  using (get_user_role(auth.uid()) = 'Student' and "userId" = auth.uid());
+drop policy if exists "Admins can do anything" on public.students;
 
-
-/****************************************
-* PROJECTS Table
-****************************************/
--- 1. Enable RLS
-alter table public.projects enable row level security;
--- 2. Drop old policies
-drop policy if exists "Allow all access for admin users" on public.projects;
 drop policy if exists "Faculty can manage projects in their institution" on public.projects;
 drop policy if exists "Students can view projects in their institution" on public.projects;
--- 3. Create new policies
--- Admins have full access
-create policy "Admins have full access to projects" on public.projects for all
-  using (get_user_role(auth.uid()) = 'Admin');
--- Faculty can manage projects in their own institution
-create policy "Faculty can manage projects in their institution" on public.projects for all
-  using (get_user_role(auth.uid()) = 'Faculty' and get_user_institution(auth.uid()) = institution);
--- Students can read projects from their own institution
-create policy "Students can read projects in their institution" on public.projects for select
-  using (get_user_role(auth.uid()) = 'Student' and get_user_institution(auth.uid()) = institution);
+drop policy if exists "Admins can do anything" on public.projects;
+
+drop policy if exists "Faculty can manage evaluations in their institution" on public.evaluations;
+drop policy if exists "Students can view their own evaluations" on public.evaluations;
+drop policy if exists "Admins can do anything" on public.evaluations;
+
+drop policy if exists "Faculty can manage statuses in their institution" on public.activity_statuses;
+drop policy if exists "Students can view their own statuses" on public.activity_statuses;
+drop policy if exists "Admins can do anything" on public.activity_statuses;
 
 
-/****************************************
-* PROFILE & STUDENT CREATION TRIGGER
-****************************************/
--- Function to create a profile and/or student record for a new user
+-- 3. Create policies for the 'profiles' table
+create policy "Users can view their own profile"
+  on public.profiles for select
+  using ( auth.uid() = id );
+
+create policy "Users can insert their own profile"
+  on public.profiles for insert
+  with check ( auth.uid() = id );
+
+create policy "Users can update their own profile"
+  on public.profiles for update
+  using ( auth.uid() = id );
+
+create policy "Admins can do anything"
+  on public.profiles for all
+  using ( (select role from public.profiles where id = auth.uid()) = 'Admin' );
+
+-- 4. Create policies for the 'students' table
+create policy "Faculty can manage students in their institution"
+  on public.students for all
+  using ( (select institution from public.profiles where id = auth.uid()) = institution AND (select role from public.profiles where id = auth.uid()) = 'Faculty' );
+
+create policy "Students can view their own record"
+  on public.students for select
+  using ( "userId" = auth.uid() );
+
+create policy "Admins can do anything"
+  on public.students for all
+  using ( (select role from public.profiles where id = auth.uid()) = 'Admin' );
+
+
+-- 5. Create policies for the 'projects' table
+create policy "Faculty can manage projects in their institution"
+  on public.projects for all
+  using ( (select institution from public.profiles where id = auth.uid()) = institution AND (select role from public.profiles where id = auth.uid()) = 'Faculty' );
+
+create policy "Students can view projects in their institution"
+  on public.projects for select
+  using ( (select institution from public.profiles where id = auth.uid()) = institution );
+
+create policy "Admins can do anything"
+  on public.projects for all
+  using ( (select role from public.profiles where id = auth.uid()) = 'Admin' );
+
+
+-- 6. Create policies for the 'evaluations' table
+create policy "Faculty can manage evaluations in their institution"
+  on public.evaluations for all
+  using ( (select institution from public.profiles where id = auth.uid()) = (
+    select s.institution from public.students s where s.id = evaluations."studentId"
+  ) AND (select role from public.profiles where id = auth.uid()) = 'Faculty');
+
+create policy "Students can view their own evaluations"
+  on public.evaluations for select
+  using ( (select id from public.students where "userId" = auth.uid()) = "studentId" );
+
+create policy "Admins can do anything"
+  on public.evaluations for all
+  using ( (select role from public.profiles where id = auth.uid()) = 'Admin' );
+
+
+-- 7. Create policies for the 'activity_statuses' table
+create policy "Faculty can manage statuses in their institution"
+  on public.activity_statuses for all
+  using ( (select institution from public.profiles where id = auth.uid()) = (
+    select s.institution from public.students s where s.id = activity_statuses."studentId"
+  ) AND (select role from public.profiles where id = auth.uid()) = 'Faculty' );
+
+create policy "Students can view their own statuses"
+  on public.activity_statuses for select
+  using ( (select id from public.students where "userId" = auth.uid()) = "studentId" );
+
+create policy "Admins can do anything"
+  on public.activity_statuses for all
+  using ( (select role from public.profiles where id = auth.uid()) = 'Admin' );
+
+
+-- 8. Create or replace the function to handle new user signup
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -104,24 +117,22 @@ security definer set search_path = public
 as $$
 begin
   -- Create a profile
-  insert into public.profiles (id, name, role, institution, department, email)
+  insert into public.profiles (id, name, role, institution, department)
   values (
     new.id,
     new.raw_user_meta_data->>'name',
-    (new.raw_user_meta_data->>'role')::public."userrole",
+    (new.raw_user_meta_data->>'role')::public."UserRole",
     new.raw_user_meta_data->>'institution',
-    new.raw_user_meta_data->>'department',
-    new.email
+    new.raw_user_meta_data->>'department'
   );
 
   -- If the user is a Student, create a corresponding entry in the students table
-  if (new.raw_user_meta_data->>'role')::public."userrole" = 'Student' then
-    insert into public.students ("userId", "rollNo", name, email, institution, department)
+  if (new.raw_user_meta_data->>'role')::public."UserRole" = 'Student' then
+    insert into public.students ("userId", "rollNo", name, institution, department)
     values (
         new.id,
-        new.raw_user_meta_data->>'register_number',
+        new.raw_user_meta_data->>'registerNumber',
         new.raw_user_meta_data->>'name',
-        new.email,
         new.raw_user_meta_data->>'institution',
         new.raw_user_meta_data->>'department'
     );
@@ -131,9 +142,8 @@ begin
 end;
 $$;
 
--- Trigger to run the function after a new user is created
+-- 9. Create the trigger to run the function after a new user signs up
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
-
