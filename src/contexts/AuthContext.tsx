@@ -59,9 +59,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         role: profile.role,
         institution: profile.institution,
         department: profile.department,
-        academicYear: profile.academicYear,
-        session: profile.session,
-        semester: profile.semester,
       };
     }
 
@@ -100,15 +97,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("Email and password are required.");
     }
     
-    // Step 1: Sign up the user in Supabase Auth and set custom claims
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           name: name,
-          // Custom claims that will be embedded in the JWT
-          user_role: role,
+          user_role: role, // This will be available in the JWT claims
           institution: institution,
           department: department,
         },
@@ -121,10 +116,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
-    // Step 2: Create a corresponding profile in the `profiles` table
-    // Note: This RPC call is necessary because RLS would block a direct insert
-    // from the client right after signup, before the user is fully authenticated.
-    // The function on the database must be set to `SECURITY DEFINER`.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
@@ -135,13 +126,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
 
     if (profileError) {
-      // Optional: attempt to clean up the auth user if profile creation fails
-      // This would require an admin-privileged server-side function.
       console.error("Profile creation failed:", profileError.message);
       throw new Error("Failed to create your user profile after signup. Please contact support.");
     }
 
-    // Step 3 (for Students): Create a corresponding entry in the `students` table
     if (role === 'Student') {
         if (!registerNumber) {
             throw new Error("Register Number is required for student signup.");
@@ -171,7 +159,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    // The onAuthStateChange listener will handle setting user state and redirection
     router.push('/dashboard');
   }, [supabase, router]);
 
