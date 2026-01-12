@@ -1,57 +1,43 @@
 -- =================================================================
 -- FINAL, CORRECTED PROFILES POLICY
--- This script fixes the "Error fetching user profile" error during login.
--- It replaces the old, flawed policies with a robust pattern using a security trigger.
+-- This script fixes the security policies for the `profiles` table.
+-- It allows users to sign up (INSERT), view their own data (SELECT),
+-- and update their own data (UPDATE).
 -- =================================================================
 
--- Step 1: Drop all old, incorrect policies on the profiles table to start clean.
-DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
-DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
-DROP POLICY IF EXISTS "Allow users to insert their own profile" ON public.profiles;
+-- Step 1: Drop all old, incorrect policies for the 'profiles' table to ensure a clean slate.
+DROP POLICY IF EXISTS "Allow individual read access" ON public.profiles;
+DROP POLICY IF EXISTS "Users can insert their own profile." ON public.profiles;
+DROP POLICY IF EXISTS "Users can update their own profile." ON public.profiles;
+DROP POLICY IF EXISTS "Enable read access for all users" ON public.profiles;
 
-
--- Step 2: Create a simple policy that allows any authenticated user to INSERT into profiles.
--- The security is handled by the trigger in Step 4, not this policy.
-CREATE POLICY "Allow authenticated users to insert their own profile"
+-- Step 2: Create a policy that allows a user to INSERT their own profile.
+-- The check `id = auth.uid()` ensures that a user can only create a profile that matches their own authentication ID.
+CREATE POLICY "Users can insert their own profile"
 ON public.profiles
 FOR INSERT
-TO authenticated
-WITH CHECK (true);
+WITH CHECK (auth.uid() = id);
 
-
--- Step 3: Create a simple policy that allows users to VIEW their own profile.
-CREATE POLICY "Allow users to view their own profile"
+-- Step 3: Create a policy that allows a user to SELECT (read) their own profile.
+-- Admins are given unrestricted read access.
+CREATE POLICY "Users can view their own profile"
 ON public.profiles
 FOR SELECT
-TO authenticated
-USING (auth.uid() = id);
+USING (
+  auth.uid() = id OR
+  get_my_role() = '"Admin"'
+);
 
-
--- Step 4: Create a function that will act as our security trigger.
--- This function checks if the person creating a profile is creating it for themselves.
-CREATE OR REPLACE FUNCTION public.authorize_profile_insert()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER -- This is important! It runs with the permissions of the function owner.
-AS $$
-BEGIN
-    -- Check if the ID of the new row matches the ID of the currently authenticated user.
-    IF NEW.id <> auth.uid() THEN
-        -- If they don't match, raise an exception and cancel the transaction.
-        RAISE EXCEPTION 'You can only create a profile for yourself.';
-    END IF;
-    -- If they match, allow the insert to proceed.
-    RETURN NEW;
-END;
-$$;
-
-
--- Step 5: Attach the trigger to the profiles table.
--- This makes the function run automatically BEFORE any INSERT operation.
-CREATE TRIGGER before_profile_insert
-BEFORE INSERT ON public.profiles
-FOR EACH ROW
-EXECUTE FUNCTION public.authorize_profile_insert();
-
--- Note: If you ever need to remove the trigger, use this command:
--- DROP TRIGGER IF EXISTS before_profile_insert ON public.profiles;
+-- Step 4: Create a policy that allows a user to UPDATE their own profile.
+-- Admins are given unrestricted update access.
+CREATE POLICY "Users can update their own profile"
+ON public.profiles
+FOR UPDATE
+USING (
+  auth.uid() = id OR
+  get_my_role() = '"Admin"'
+)
+WITH CHECK (
+  auth.uid() = id OR
+  get_my_role() = '"Admin"'
+);

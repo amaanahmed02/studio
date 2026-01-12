@@ -1,18 +1,17 @@
 -- =================================================================
--- FINAL, CORRECTED STUDENT POLICY
--- This policy correctly uses auth.jwt() to get the faculty's institution
--- from their authentication token during INSERT/UPDATE checks.
--- This is the definitive fix for the "violates row-level security" error.
+-- FINAL, CORRECTED STUDENTS POLICY
+-- This script fixes the security policies for the `students` table.
+-- It allows Faculty/Admins to manage students within their institution.
 -- =================================================================
 
--- Step 1: Drop the old, incorrect policy to avoid errors.
+-- Step 1: Drop the old policy to avoid conflicts.
 DROP POLICY IF EXISTS "Allow faculty/admin to manage students" ON public.students;
 
--- Step 2: Create the final, correct policy with both USING and WITH CHECK.
+-- Step 2: Create the final, correct policy for the 'students' table.
+-- This policy uses `auth.jwt()` to securely get the user's institution from their login token.
 CREATE POLICY "Allow faculty/admin to manage students"
 ON public.students
 FOR ALL
-TO authenticated
 USING (
     -- Admins can do anything.
     get_my_role() = '"Admin"' OR
