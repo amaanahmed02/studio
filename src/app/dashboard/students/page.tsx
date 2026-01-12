@@ -143,7 +143,7 @@ export default function StudentListPage() {
   const fetchStudents = useCallback(async () => {
     if (!filtersSet || !effectiveInstitution) {
         setStudents([]);
-        return;
+        return () => {};
     };
     setLoading(true);
     const controller = new AbortController();
@@ -191,12 +191,7 @@ export default function StudentListPage() {
   }, [role, router]);
 
   useEffect(() => {
-    const abortPromise = fetchStudents();
-    return () => {
-        abortPromise.then(abort => {
-            if (abort) abort();
-        });
-    };
+    fetchStudents();
   }, [fetchStudents]);
 
   if (role !== 'Admin' && role !== 'Faculty') {
@@ -210,7 +205,8 @@ export default function StudentListPage() {
        return;
     }
     const { error } = await supabase.from('students').insert([{
-        ...newStudentData,
+        name: newStudentData.name,
+        rollNo: newStudentData.rollNo,
         academicYear,
         session,
         semester,
