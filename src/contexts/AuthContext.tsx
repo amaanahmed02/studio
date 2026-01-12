@@ -42,11 +42,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (error && error.code !== 'PGRST116') { // PGRST116: single() found no rows
       console.error('Error fetching user profile:', error);
-      toast({
-          title: "Error fetching profile",
-          description: "Could not retrieve your user profile. Please try again.",
-          variant: "destructive",
-      });
+      // Don't toast here as it can be noisy on initial load
       return null;
     }
     
@@ -70,7 +66,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         name: supabaseUser.user_metadata?.name || supabaseUser.email,
         role: 'Student', // A sensible default, will be updated on next load
     };
-  }, [supabase, toast]);
+  }, [supabase]);
 
   // Effect to listen for auth state changes
   useEffect(() => {
@@ -100,12 +96,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: {
+       options: {
         data: {
           name: name,
-          user_role: role, // This will be available in the JWT claims
-          institution: institution,
-          department: department,
         },
       },
     });
@@ -116,6 +109,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
+    // This insert is what's failing due to RLS. We'll fix the policy.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
@@ -175,7 +169,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading,
     login,
     logout,
-signup
+    signup
   }), [user, isLoading, login, logout, signup]);
 
 
