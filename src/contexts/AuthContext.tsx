@@ -155,16 +155,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { data, error } = await supabase.functions.invoke('signup', {
-        body: userData,
+    const { email, password, name, role, institution, department, registerNumber } = userData;
+
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name,
+          role,
+          institution,
+          department,
+          register_number: registerNumber, // pass register_number to metadata
+        },
+      },
     });
 
     if (error) {
-        throw new Error(error.message);
-    }
-
-    if (data?.error) {
-        throw new Error(data.error);
+      throw new Error(error.message);
     }
 
     toast({

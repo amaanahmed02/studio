@@ -1,2 +1,0 @@
--- This migration file is no longer needed as profile creation is handled by the 'signup' Edge Function.
--- You can safely delete this file or leave it empty.
