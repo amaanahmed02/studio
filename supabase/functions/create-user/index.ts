@@ -1,82 +1,57 @@
 
-import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+-- This SQL script creates a database function and a trigger.
+-- The trigger automatically runs AFTER a new user signs up (a new row is inserted into auth.users).
+-- The function then creates a corresponding row in the public.profiles table and, if the user is a student,
+-- also creates a row in the public.students table. This is the secure and recommended way to handle user profiles.
 
-serve(async (req) => {
-  // This is needed if you're planning to invoke your function from a browser.
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    } });
-  }
+-- 1. Drop the old function and trigger if they exist, to ensure a clean setup.
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+DROP FUNCTION IF EXISTS public.handle_new_user;
 
-  try {
-    const { record: authUser, table, type } = await req.json();
+-- 2. Create the function that will be called by the trigger.
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER -- This is crucial, it allows the function to run with the permissions of the user who defined it (the admin).
+SET search_path = public
+AS $$
+BEGIN
+  -- Create a record in the public.profiles table
+  INSERT INTO public.profiles (id, email, name, role, institution, department, "academicYear", session, semester)
+  VALUES (
+    new.id,
+    new.email,
+    new.raw_user_meta_data->>'name',
+    (new.raw_user_meta_data->>'role')::public."UserRole",
+    new.raw_user_meta_data->>'institution',
+    new.raw_user_meta_data->>'department',
+    '2024-2025', -- Default academic year
+    'Odd',       -- Default session
+    '1'          -- Default semester
+  );
 
-    // The function is only designed to handle inserts on auth.users
-    if (table !== 'users' || type !== 'INSERT' || !authUser) {
-      return new Response(JSON.stringify({ message: 'Invalid trigger data' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  -- If the new user's role is 'Student', also create a record in the public.students table
+  IF new.raw_user_meta_data->>'role' = 'Student' THEN
+    INSERT INTO public.students ("userId", email, name, "rollNo", institution, department, "academicYear", session, semester)
+    VALUES (
+      new.id,
+      new.email,
+      new.raw_user_meta_data->>'name',
+      new.raw_user_meta_data->>'registerNumber', -- Make sure 'registerNumber' is passed in metadata
+      new.raw_user_meta_data->>'institution',
+      new.raw_user_meta_data->>'department',
+      '2024-2025',
+      'Odd',
+      '1'
     );
+  END IF;
+  
+  RETURN new;
+END;
+$$;
 
-    // 1. Create the user's profile in the public.profiles table.
-    const { error: profileError } = await supabaseAdmin.from('profiles').insert({
-      id: authUser.id,
-      email: authUser.email,
-      name: authUser.raw_user_meta_data?.name,
-      role: authUser.raw_user_meta_data?.role,
-      institution: authUser.raw_user_meta_data?.institution,
-      department: authUser.raw_user_meta_data?.department,
-      // Set default academic info
-      academicYear: '2024-2025',
-      session: 'Odd',
-      semester: '1'
-    });
+-- 3. Create the trigger that calls the function.
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
 
-    if (profileError) {
-      console.error('Error creating profile:', profileError);
-      throw profileError;
-    }
-
-    // 2. If the user is a student, create a corresponding record in the students table.
-    if (authUser.raw_user_meta_data?.role === 'Student') {
-      const { error: studentError } = await supabaseAdmin.from('students').insert({
-        userId: authUser.id,
-        email: authUser.email,
-        name: authUser.raw_user_meta_data?.name,
-        rollNo: authUser.raw_user_meta_data?.registerNumber,
-        institution: authUser.raw_user_meta_data?.institution,
-        department: authUser.raw_user_meta_data?.department,
-        academicYear: '2024-2025',
-        session: 'Odd',
-        semester: '1'
-      });
-
-      if (studentError) {
-        console.error('Error creating student record:', studentError);
-        // If this fails, we should ideally roll back the profile creation.
-        // For simplicity, we'll just throw the error.
-        throw studentError;
-      }
-    }
-
-    return new Response(JSON.stringify({ message: 'User profile created successfully.' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-  } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-});

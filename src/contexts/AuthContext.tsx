@@ -105,8 +105,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
-    // 1. Sign up the user in Supabase Auth, passing metadata.
-    // The database trigger will use this metadata to create the profile.
+    // The database trigger 'on_auth_user_created' will now handle creating the
+    // corresponding 'profiles' and 'students' records. We only need to sign the user up
+    // and pass the required metadata. This eliminates race conditions from the client.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -125,14 +126,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       throw new Error(authError?.message || "An unexpected error occurred during signup.");
     }
 
-    // After successful signup, Supabase sends a verification email.
-    // The onAuthStateChange listener will handle the session, but we guide the user.
     toast({
         title: "Signup Successful",
         description: "Please check your email to verify your account, then log in.",
     });
     
-    // We don't need to manually sign out, as the user isn't fully logged in until verification.
     router.push('/login');
 
   }, [supabase, router, toast]);
@@ -157,7 +155,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading,
     login,
     logout,
-signup
+    signup
   }), [user, isLoading, login, logout, signup]);
 
 
