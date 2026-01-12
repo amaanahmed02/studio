@@ -93,14 +93,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("Email and password are required.");
     }
     
+    // Add role and institution to the user's metadata, which becomes a JWT claim.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           name: name,
-          user_role: role, // This sets the claim for RLS
-          institution: institution, // This sets the claim for RLS
+          user_role: role, 
+          institution: institution,
         }
       }
     });
@@ -111,7 +112,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
-    // This insert is now allowed by the new RLS policy.
+    // This insert is allowed by the new RLS policy.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
