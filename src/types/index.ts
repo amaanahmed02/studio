@@ -83,12 +83,6 @@ export interface Criteria {
 }
 
 
-export interface CriteriaEvaluation {
-  criteriaId: string;
-  evaluationLevelId: EvaluationLevelId;
-  score: number;
-}
-
 export interface StudentEvaluation {
   id: string;
   studentId: string;
