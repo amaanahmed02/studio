@@ -59,11 +59,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
     }
 
+    // Fallback if profile is not yet created
     return {
         id: supabaseUser.id,
         email: supabaseUser.email || null,
         name: supabaseUser.user_metadata?.name || supabaseUser.email,
-        role: 'Student', // A sensible default, will be updated on next load
+        role: (supabaseUser.user_metadata?.user_role as UserRole) || 'Student', // A sensible default, will be updated on next load
     };
   }, [supabase]);
 
@@ -95,6 +96,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
+      options: {
+        data: {
+          name: name,
+          user_role: role, // This sets the claim for RLS
+          institution: institution, // This sets the claim for RLS
+        }
+      }
     });
 
     if (authError || !authData.user) {
@@ -133,13 +141,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
              throw new Error(studentError.message || "Failed to create student record.");
         }
     }
-
-    // Since email confirmation is likely disabled for dev, we don't show this toast.
-    // The user will be redirected to login.
-    // toast({
-    //   title: "Account Created",
-    //   description: "Please check your email to verify your account and then log in."
-    // });
     
     router.push('/login');
   }, [supabase, router]);
