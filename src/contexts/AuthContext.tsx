@@ -105,26 +105,53 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
-    // The database trigger 'on_auth_user_created' will now handle creating the
-    // corresponding 'profiles' and 'students' records. We only need to sign the user up
-    // and pass the required metadata. This eliminates race conditions from the client.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: {
-        data: {
-          name,
-          role,
-          institution,
-          department,
-          registerNumber: role === 'Student' ? registerNumber : undefined,
-        }
-      }
     });
 
     if (authError || !authData.user) {
       throw new Error(authError?.message || "An unexpected error occurred during signup.");
     }
+
+    // Explicitly create the profile record after successful signup
+    const { error: profileError } = await supabase.from('profiles').insert({
+        id: authData.user.id,
+        email: email,
+        name: name,
+        role: role,
+        institution: institution,
+        department: department,
+        // Set default academic info
+        academicYear: '2024-2025',
+        session: 'Odd',
+        semester: '1',
+    });
+
+    if (profileError) {
+        // This is where the error is coming from.
+        throw new Error(`Database error saving new user profile: ${profileError.message}`);
+    }
+
+    // If the user is a student, also create a student record
+    if (role === 'Student') {
+        const { error: studentError } = await supabase.from('students').insert({
+            userId: authData.user.id,
+            email: email,
+            name: name,
+            rollNo: registerNumber,
+            institution: institution,
+            department: department,
+            // Match defaults
+            academicYear: '2024-2025',
+            session: 'Odd',
+            semester: '1',
+        });
+        if (studentError) {
+             throw new Error(`Database error saving new student record: ${studentError.message}`);
+        }
+    }
+
 
     toast({
         title: "Signup Successful",
