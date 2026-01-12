@@ -55,6 +55,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         role: profile.role,
         institution: profile.institution,
         department: profile.department,
+        academicYear: profile.academicYear,
+        session: profile.session,
+        semester: profile.semester
       };
     }
 
@@ -109,7 +112,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
-    // This insert is what's failing due to RLS. We'll fix the policy.
+    // This insert is now allowed by the new RLS policy.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
@@ -128,12 +131,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (!registerNumber) {
             throw new Error("Register Number is required for student signup.");
         }
+        // For students, we also need to create an entry in the 'students' table.
         const { error: studentError } = await supabase.from('students').insert({
             userId: userId, 
             rollNo: registerNumber,
             name: name,
             email: email,
             institution: institution,
+            // academicYear, session, and semester are set from filters, not signup
         });
         if (studentError) {
              throw new Error(studentError.message || "Failed to create student record.");
