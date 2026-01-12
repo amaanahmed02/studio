@@ -2,7 +2,7 @@
 'use client';
 
 import type { User, UserRole } from '@/types';
-import React, { createContext, useContext, useState, ReactNode, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { createClient } from '@/lib/supabase/client';
@@ -33,32 +33,54 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const processUser = useCallback(async (supabaseUser: SupabaseUser | null) => {
     if (supabaseUser) {
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', supabaseUser.id)
-        .single();
-      
-      if (error) {
-        console.error("Error fetching user profile:", error);
-        setUser(null);
-        // Optional: log out the user if their profile is missing
-        await supabase.auth.signOut();
-      } else {
-        setUser(profile as User);
+      try {
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', supabaseUser.id)
+          .single();
+        
+        if (error) {
+          console.error("Error fetching user profile:", error);
+          if (error.code === 'PGRST116') { // "Object not found"
+             toast({
+                title: "Profile Missing",
+                description: "Your user exists but a profile could not be found. Logging out.",
+                variant: "destructive"
+             });
+          }
+          setUser(null);
+          await supabase.auth.signOut();
+        } else if (profile) {
+          setUser(profile as User);
+        } else {
+            setUser(null);
+        }
+      } catch (e) {
+          console.error("A catch-block error occurred while fetching profile:", e);
+          setUser(null);
+          await supabase.auth.signOut();
       }
     } else {
       setUser(null);
     }
     setIsLoading(false);
-  }, [supabase]);
+  }, [supabase, toast]);
 
 
   useEffect(() => {
     const getSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      await processUser(session?.user ?? null);
-      setIsLoading(false);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        await processUser(session?.user ?? null);
+      } catch (e) {
+        if (e instanceof Error && e.name === 'AbortError') {
+          console.log('Initial session fetch aborted.');
+        } else {
+          console.error("Error in getSession:", e);
+          setIsLoading(false);
+        }
+      }
     };
     getSession();
 
@@ -98,15 +120,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    // For long-term security and scalability, we invoke a Supabase Edge Function.
-    // This function will handle user creation and profile insertion in a secure backend environment.
+    // This is set up to call a secure backend function. We will create this function later.
     const { data, error } = await supabase.functions.invoke('create-user', {
         body: userData,
     });
 
     if (error) {
       // This handles network errors or if the function itself crashes.
-      throw new Error(`Edge Function error: ${error.message}`);
+      throw new Error(`Function call failed: ${error.message}`);
     }
 
     if (data.error) {
