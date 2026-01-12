@@ -47,19 +47,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (error.code === '42501') { // RLS policy violation
              toast({
                 title: "Permission Denied",
-                description: "You are not allowed to read your user profile. Please check your database's Row Level Security (RLS) policies for the 'profiles' table.",
+                description: "Your app does not have permission to read user profiles. Please check your database's Row Level Security (RLS) policies for the 'profiles' table to ensure authenticated users can read their own profile.",
                 variant: "destructive",
                 duration: 10000
              });
           } else if (error.code === 'PGRST116') { // "Object not found"
              toast({
                 title: "Profile Missing",
-                description: "Your user exists but a profile could not be found. This might be due to a race condition during signup. Please try again or contact support.",
+                description: "Your user seems to be authenticated, but we could not find a corresponding profile. Please try signing up again or contact support if the issue persists.",
+                variant: "destructive"
+             });
+          } else {
+             toast({
+                title: "Error fetching profile",
+                description: "An unexpected error occurred while fetching your user details.",
                 variant: "destructive"
              });
           }
           setUser(null);
-          await supabase.auth.signOut();
+          // Don't sign out here, as it might be a temporary network issue. 
+          // The user is technically logged in.
         } else if (profile) {
           setUser(profile as User);
 
@@ -114,9 +121,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       async (event, session) => {
         await processUser(session?.user ?? null);
         if (event === 'SIGNED_IN') {
+            router.refresh();
             router.push('/dashboard');
         }
         if (event === 'SIGNED_OUT') {
+            router.refresh();
             router.push('/login');
         }
       }
@@ -146,32 +155,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { email, password, ...profileData } = userData;
-
-    // We pass the profile data along with the signup request.
-    // The database trigger will handle creating the profile.
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name: profileData.name,
-          role: profileData.role,
-          institution: profileData.institution,
-          department: profileData.department,
-          register_number: profileData.registerNumber
-        },
-      },
+    const { data, error } = await supabase.functions.invoke('signup', {
+        body: userData,
     });
 
-    if (authError) {
-      throw new Error(authError.message);
+    if (error) {
+        throw new Error(error.message);
     }
 
-    if (!authData.user) {
-        throw new Error("Signup succeeded but no user was returned.");
+    if (data?.error) {
+        throw new Error(data.error);
     }
-    
+
     toast({
         title: "Signup Successful",
         description: "Please check your email to verify your account and log in.",
