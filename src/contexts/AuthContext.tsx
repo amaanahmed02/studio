@@ -102,38 +102,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
-    // Step 1: Create the user in Supabase Auth
+    // Step 1: Create the user in Supabase Auth.
+    // This will send a confirmation email.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
     });
 
-    if (authError || !authData.user) {
-      // If user already exists but isn't confirmed, signUp returns a user object.
-      // A real error means something else went wrong.
-      if (authError) throw new Error(authError.message);
-      // If no user object, but also no error, it might be a confirmation email scenario.
-      // Let's prompt user to check email.
-      if (!authData.user && authData.session === null) {
-        toast({
-          title: "Check your email",
-          description: "A confirmation link has been sent. Please verify your email before logging in.",
-        });
-        router.push('/login');
-        return;
-      }
-      if(!authData.user) {
-        throw new Error("An unexpected error occurred during signup.");
-      }
+    // Handle auth errors (e.g., password too weak, user already exists)
+    if (authError) {
+      throw new Error(authError.message);
     }
-
-    // This handles the case where the user exists but is not confirmed.
-    // The profile might have been created in a previous failed attempt.
-    // We use upsert to be safe.
-    if (authData.user) {
-        // Step 2: Explicitly create the profile record after successful signup
+    
+    const { user: newAuthUser } = authData;
+    
+    // If the user exists but is not confirmed, authData might still contain a user object.
+    // We proceed to create/update their profile information.
+    if (newAuthUser) {
+        // Step 2: Use `upsert` to create or update the profile. This is idempotent and prevents duplicates.
         const { error: profileError } = await supabase.from('profiles').upsert({
-            id: authData.user.id,
+            id: newAuthUser.id, // The user's UUID from the auth system
             email: email,
             name: name,
             role: role,
@@ -143,16 +131,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             academicYear: '2024-2025',
             session: 'Odd',
             semester: '1',
-        }, { onConflict: 'id' });
+        }, { onConflict: 'id' }); // `onConflict` ensures it updates if a profile with that ID already exists.
 
         if (profileError) {
-            throw new Error(`Database error saving new user profile: ${profileError.message}`);
+            // This indicates a database-level problem (e.g., RLS policy).
+            throw new Error(`Failed to create user profile: ${profileError.message}`);
         }
 
-        // Step 3: If the user is a student, also create a student record
+        // Step 3: If the user is a student, also `upsert` their record in the students table.
         if (role === 'Student') {
             const { error: studentError } = await supabase.from('students').upsert({
-                userId: authData.user.id,
+                userId: newAuthUser.id, // Foreign key to the auth user
                 email: email,
                 name: name,
                 rollNo: registerNumber,
@@ -162,20 +151,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 academicYear: '2024-2025',
                 session: 'Odd',
                 semester: '1',
-            }, { onConflict: 'userId' }); // Use userId as conflict target to prevent duplicates
+            }, { onConflict: 'userId' }); // Use `userId` as the conflict target to prevent duplicates.
+
             if (studentError) {
-                throw new Error(`Database error saving new student record: ${studentError.message}`);
+                throw new Error(`Failed to create student record: ${studentError.message}`);
             }
         }
     }
 
-    // Step 4: Show success message and redirect to login
+    // Step 4: Show success message and redirect. The user must verify their email before they can log in.
     toast({
         title: "Signup Successful",
         description: "Please check your email to verify your account, then you can log in.",
     });
     
-    // Sign out the user to force them to log in after verification
+    // Sign out the user to force them to log in after verification. This prevents a logged-in but unverified state.
     await supabase.auth.signOut();
     router.push('/login');
 
