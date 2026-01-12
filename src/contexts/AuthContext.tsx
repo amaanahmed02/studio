@@ -120,27 +120,84 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    // This is set up to call a secure backend function. We will create this function later.
-    const { data, error } = await supabase.functions.invoke('create-user', {
-        body: userData,
+    const { email, password, name, role, institution, department, registerNumber } = userData;
+
+    // First, create the user in the auth schema
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name: name,
+        },
+      },
     });
 
-    if (error) {
-      // This handles network errors or if the function itself crashes.
-      throw new Error(`Function call failed: ${error.message}`);
+    if (authError) {
+      throw new Error(authError.message);
     }
 
-    if (data.error) {
-        // This handles application-specific errors returned from our function logic.
-        throw new Error(data.error);
+    if (!authData.user) {
+        throw new Error("Signup succeeded but no user was returned.");
     }
+    const userId = authData.user.id;
     
-    toast({
-        title: "Signup Successful",
-        description: "Please check your email to verify your account and log in.",
-    });
+    try {
+        // Next, insert the profile into the public profiles table
+        const { error: profileError } = await supabase
+            .from('profiles')
+            .insert({
+                id: userId,
+                name,
+                email,
+                role,
+                institution,
+                department,
+            });
 
-    router.push('/login');
+        if (profileError) {
+            throw profileError;
+        }
+
+        // If the role is 'Student', also create an entry in the 'students' table
+        if (role === 'Student' && registerNumber) {
+            const { error: studentError } = await supabase
+                .from('students')
+                .insert({
+                    userId: userId,
+                    name: name,
+                    rollNo: registerNumber,
+                    email: email,
+                    institution: institution,
+                    department: department,
+                     // These are placeholder values as they should be set by filters
+                    academicYear: '2024-2025',
+                    session: 'Odd',
+                    semester: '1'
+                });
+
+            if (studentError) {
+                throw studentError;
+            }
+        }
+
+        toast({
+            title: "Signup Successful",
+            description: "Please check your email to verify your account and log in.",
+        });
+
+        router.push('/login');
+
+    } catch(error: any) {
+        // If any of the database insertions fail, we should delete the created auth user
+        // to allow them to try signing up again.
+        if (userId) {
+            // NOTE: This requires admin privileges, so this will fail. A better approach
+            // is an edge function, but for client-side only, we log the issue.
+            console.error("Failed to create profile or student record. A user was created in auth but their profile is missing. Manual cleanup may be required.", error);
+        }
+        throw new Error(`Failed to save profile information: ${error.message}`);
+    }
   };
 
   const value = {

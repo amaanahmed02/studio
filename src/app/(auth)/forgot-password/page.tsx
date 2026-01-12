@@ -30,6 +30,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setIsLoading(true);
     
+    // This requires the "Secure password reset" email template to be enabled in Supabase Auth settings.
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/`,
     });
