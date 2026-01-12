@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 // Extend the signup data type to include optional registerNumber
-type SignupData = Omit<User, 'id'> & { 
+type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
   password: string;
   registerNumber?: string;
 };
@@ -94,7 +94,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [supabase, fetchUserProfile]);
 
   const signup = useCallback(async (userData: SignupData) => {
-    const { email, password, name, role, institution, department, academicYear, session, semester, registerNumber } = userData;
+    const { email, password, name, role, institution, department, registerNumber } = userData;
 
     if (!email || !password) {
         throw new Error("Email and password are required.");
@@ -125,9 +125,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       role,
       institution,
       department,
-      academicYear,
-      session,
-      semester,
     });
 
     if (profileError) {
@@ -148,9 +145,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             name: name,
             email: email,
             institution: institution,
-            academicYear: academicYear,
-            session: session,
-            semester: semester,
+            // academicYear, session, semester are not set on signup, but on first login/selection
         });
         if (studentError) {
              throw new Error(studentError.message || "Failed to create student record.");
