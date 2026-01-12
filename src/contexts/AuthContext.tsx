@@ -6,7 +6,7 @@ import React, { createContext, useContext, useState, ReactNode, useEffect, useCa
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { createClient } from '@/lib/supabase/client';
-import type { SupabaseClient, User as SupabaseUser } from '@supabase/supabase-js';
+import type { SupabaseClient, User as SupabaseUser, PostgrestError } from '@supabase/supabase-js';
 
 export type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
   password: string;
@@ -43,8 +43,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           .single();
         
         if (error) {
-          console.error("Error fetching user profile:", error);
-          if (error.code === 'PGRST116') { // "Object not found" -> RLS returned 0 rows
+           // Now we safely check if the error is a PostgrestError
+           const isPgrstError = (e: any): e is PostgrestError => e && typeof e.code === 'string';
+          
+           console.error("Error fetching user profile:", error);
+           
+           if (isPgrstError(error) && error.code === 'PGRST116') { // "Object not found" -> RLS returned 0 rows
              toast({
                 title: "Profile Not Found",
                 description: "We couldn't find your profile. Please contact support.",
