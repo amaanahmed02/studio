@@ -12,31 +12,34 @@ Deno.serve(async (req) => {
   try {
     const { email, password, name, role, institution, department, registerNumber } = await req.json();
 
-    // 2. Create a Supabase admin client to bypass RLS.
-    const supabaseAdmin = createClient(
+    // 2. Create a standard Supabase client to sign up the user.
+    const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
     );
-
-    // 3. Create the new user in Supabase Auth.
-    // Supabase automatically handles the check for an existing user in auth.users.
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    
+    // 3. Create the new user in Supabase Auth using the standard signUp method.
+    // This correctly handles password hashing and email verification flow.
+    const { data: { user }, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      email_confirm: true, // Auto-confirm user for this app's flow.
     });
 
     if (authError) {
-      // This will catch if the user already exists in auth.users
       throw new Error(`Auth error: ${authError.message}`);
     }
     if (!user) {
       throw new Error('User creation failed, user object was not returned.');
     }
 
-    // 4. Insert the user's profile into the public.profiles table.
-    // ON CONFLICT DO NOTHING makes this step resilient. If a profile somehow already exists,
-    // it won't throw an error and will just continue.
+    // 4. Now, create a Supabase admin client to insert profile data, bypassing RLS.
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    // 5. Insert the user's profile into the public.profiles table.
     const { error: profileError } = await supabaseAdmin
       .from('profiles')
       .insert({
@@ -46,17 +49,15 @@ Deno.serve(async (req) => {
         role,
         institution,
         department,
-      })
-      .onConflict('id')
-      .doNothing();
+      });
 
     if (profileError) {
-      // If profile insertion fails for any other reason, delete the auth user to keep things clean.
+      // If profile insertion fails, delete the auth user to keep things clean.
       await supabaseAdmin.auth.admin.deleteUser(user.id);
       throw new Error(`Profile creation error: ${profileError.message}`);
     }
 
-    // 5. If the user is a student, create a corresponding record in the public.students table.
+    // 6. If the user is a student, create a corresponding record in the public.students table.
     if (role === 'Student' && registerNumber) {
       const { error: studentError } = await supabaseAdmin
         .from('students')
@@ -67,7 +68,6 @@ Deno.serve(async (req) => {
           email,
           institution,
           department,
-          // You might need to add academicYear, session, semester if they are required and available
         });
 
       if (studentError) {
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
       }
     }
     
-    // 6. Success
+    // 7. Success
     return new Response(JSON.stringify({ message: 'User created successfully' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
