@@ -21,13 +21,15 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const { toast } = useToast();
+  const router = useRouter();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
-      await login(email, password); 
+      await login(email, password);
+      // On successful login, the onAuthStateChange listener in AuthContext will handle the redirect.
     } catch (error) {
       toast({
         title: "Login Failed",

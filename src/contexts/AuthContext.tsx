@@ -42,6 +42,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (error) {
         console.error("Error fetching user profile:", error);
         setUser(null);
+        // Optional: log out the user if their profile is missing
+        await supabase.auth.signOut();
       } else {
         setUser(profile as User);
       }
@@ -56,6 +58,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const getSession = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       await processUser(session?.user ?? null);
+      setIsLoading(false);
     };
     getSession();
 
@@ -95,23 +98,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    // We will call the edge function here.
-    // This provides a secure way to handle user creation and profile insertion.
+    // For long-term security and scalability, we invoke a Supabase Edge Function.
+    // This function will handle user creation and profile insertion in a secure backend environment.
     const { data, error } = await supabase.functions.invoke('create-user', {
         body: userData,
-    })
+    });
 
     if (error) {
-        throw new Error(`Function Error: ${error.message}`);
+      // This handles network errors or if the function itself crashes.
+      throw new Error(`Edge Function error: ${error.message}`);
     }
 
     if (data.error) {
+        // This handles application-specific errors returned from our function logic.
         throw new Error(data.error);
     }
     
     toast({
         title: "Signup Successful",
-        description: "Please check your email to verify your account and then log in.",
+        description: "Please check your email to verify your account and log in.",
     });
 
     router.push('/login');
