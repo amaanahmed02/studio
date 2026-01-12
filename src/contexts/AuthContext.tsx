@@ -97,6 +97,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           name: name,
           role: role,
           institution: institution,
+          department: department
         }
       }
     });
