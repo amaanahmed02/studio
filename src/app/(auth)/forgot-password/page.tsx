@@ -19,14 +19,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useState, FormEvent } from 'react';
 import Image from "next/image";
-import { createClient } from '@/lib/supabase/client';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
-  const supabase = createClient();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,25 +37,13 @@ export default function ForgotPasswordPage() {
       return;
     }
     setIsLoading(true);
-
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`, // This URL needs to be configured in Supabase Auth settings
+    
+    // Placeholder for forgot password logic
+    console.log('Forgot password for:', email);
+    toast({
+        title: 'Functionality Not Implemented',
+        description: 'Forgot password logic needs to be connected.',
     });
-
-    if (error) {
-       toast({
-        title: 'Error Sending Email',
-        description: error.message,
-        variant: 'destructive',
-      });
-    } else {
-      toast({
-        title: 'Check Your Email',
-        description:
-          'If an account with that email exists, a password reset link has been sent.',
-      });
-      router.push('/login');
-    }
     
     setIsLoading(false);
   };

@@ -25,7 +25,6 @@ import { useRouter } from 'next/navigation';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { useFilters } from '@/contexts/FilterContext';
-import { createClient } from '@/lib/supabase/client';
 
 const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStudent: (student: { name: string, rollNo: string }) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState('');
@@ -136,7 +135,6 @@ export default function StudentListPage() {
   const { user, role } = useAuth();
   const { academicYear, session, semester, institution, filtersSet } = useFilters();
   const router = useRouter();
-  const supabase = createClient();
 
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
@@ -146,35 +144,12 @@ export default function StudentListPage() {
         return;
     };
     setLoading(true);
-
-    try {
-        let query = supabase
-            .from('students')
-            .select('*')
-            .eq('academicYear', academicYear)
-            .eq('session', session)
-            .eq('semester', semester)
-            .eq('institution', effectiveInstitution)
-            .abortSignal(signal);
-        
-        const { data, error } = await query;
-        
-        if (error) throw error;
-        
-        setStudents(data as Student[]);
-
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-             console.error('Caught error fetching students:', error);
-             toast({ title: 'Error', description: 'An unexpected error occurred while fetching students.', variant: 'destructive' });
-        }
-        setStudents([]);
-    } finally {
-        if (!signal.aborted) {
-            setLoading(false);
-        }
-    }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+    // Placeholder for fetching students
+    console.log("Fetching students for:", { academicYear, session, semester, effectiveInstitution });
+    setStudents([]); // Reset to empty for now
+    setLoading(false);
+    
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
 
 
   useEffect(() => {
@@ -199,46 +174,26 @@ export default function StudentListPage() {
        toast({ title: "Filters Not Set", description: "Please ensure all filters are selected before adding a student.", variant: "destructive" });
        return;
     }
-    const { error } = await supabase.from('students').insert([{
-        name: newStudentData.name,
-        rollNo: newStudentData.rollNo,
-        academicYear,
-        session,
-        semester,
-        institution: effectiveInstitution,
-    }]);
-
-    if (error) {
-        toast({ title: "Error", description: `Could not add student. ${error.message}`, variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Student added successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Student added (mock)." });
+    const controller = new AbortController();
+    fetchStudents(controller.signal);
   };
   
   const handleEditStudent = async (studentId: string, updatedData: { name: string, rollNo: string }) => {
-    const { error } = await supabase.from('students').update(updatedData).eq('id', studentId);
-    if (error) {
-        toast({ title: "Error", description: `Could not update student. ${error.message}`, variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Student updated successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Student updated (mock)." });
     setStudentToEdit(null);
+    const controller = new AbortController();
+    fetchStudents(controller.signal);
   };
 
   const handleRemoveStudent = async (studentId: string) => {
-    const { error } = await supabase.from('students').delete().eq('id', studentId);
-    if (error) {
-        toast({ title: "Error", description: `Could not remove student. ${error.message}`, variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Student removed successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Student removed (mock)." });
     setStudentToRemove(null);
+    const controller = new AbortController();
+    fetchStudents(controller.signal);
   };
 
   const filteredStudents = useMemo(() => {
@@ -254,116 +209,8 @@ export default function StudentListPage() {
   };
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      toast({ title: "No file selected", variant: "destructive" });
-      return;
-    }
-     if (!filtersSet || !effectiveInstitution) {
-      toast({ title: "Filters Not Set", description: "Please select all filters before importing.", variant: "destructive" });
-      if (event.target) event.target.value = '';
-      return;
-    }
-
-    if (!file.name.endsWith('.csv') && !file.name.endsWith('.xlsx')) {
-        toast({ title: "Invalid File Type", description: "Please upload a .csv or .xlsx file.", variant: "destructive" });
-        return;
-    }
-    
-    const processData = async (data: any[]) => {
-        if (!data || data.length === 0) {
-            toast({ title: "Empty File", description: "The selected file is empty or could not be read.", variant: "destructive" });
-            return;
-        }
-
-        const headers = Object.keys(data[0]);
-
-        const nameHeader = headers.find(h => h.toLowerCase().trim() === 'name');
-        const rollNoHeader = headers.find(h => h.toLowerCase().trim().replace(/\s+/g, '') === 'registerno' || h.toLowerCase().trim().replace(/\s+/g, '') === 'rollno');
-
-        if (!nameHeader || !rollNoHeader) {
-          const missing = [];
-          if (!nameHeader) missing.push("'name'");
-          if (!rollNoHeader) missing.push("'registerNo' or 'rollNo'");
-          toast({
-            title: "Invalid File Format",
-            description: `Missing required columns: ${missing.join(' and ')}. Please check your file headers.`,
-            variant: "destructive",
-          });
-          return;
-        }
-        
-        const studentsToInsert = data.map((row: any) => ({
-          name: row[nameHeader]?.toString().trim() || '',
-          rollNo: row[rollNoHeader]?.toString().trim() || '',
-          academicYear,
-          session,
-          semester,
-          institution: effectiveInstitution,
-        })).filter(student => student.name && student.rollNo);
-
-        if (studentsToInsert.length === 0) {
-            toast({ title: "No Valid Data", description: "No valid student data found in the file.", variant: "destructive" });
-            return;
-        }
-
-        const { error } = await supabase.from('students').upsert(studentsToInsert, { onConflict: 'rollNo, academicYear, session, semester, institution' });
-
-        if (error) {
-             toast({ title: "Import Error", description: `Failed to import students. ${error.message}`, variant: "destructive" });
-        } else {
-             toast({ title: "Import Successful", description: `Student data has been imported/updated.` });
-             const controller = new AbortController();
-             fetchStudents(controller.signal);
-        }
-    };
-
-    if (file.name.endsWith('.csv')) {
-      Papa.parse(file, {
-        header: true,
-        skipEmptyLines: true,
-        complete: (results) => {
-          processData(results.data as any[]);
-        },
-        error: (error) => {
-          toast({
-            title: "CSV Parsing Error",
-            description: error.message,
-            variant: "destructive",
-          });
-        },
-      });
-    } else { // .xlsx
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const data = e.target?.result;
-          const workbook = XLSX.read(data, { type: 'array' });
-          const sheetName = workbook.SheetNames[0];
-          if (!sheetName) {
-            throw new Error("No sheets found in the workbook.");
-          }
-          const worksheet = workbook.Sheets[sheetName];
-          const json = XLSX.utils.sheet_to_json(worksheet);
-          processData(json);
-        } catch (error) {
-           toast({
-            title: "XLSX Parsing Error",
-            description: (error as Error).message || "Could not read the XLSX file.",
-            variant: "destructive",
-          });
-        }
-      };
-      reader.onerror = () => {
-         toast({
-          title: "File Read Error",
-          description: "Could not read the selected file.",
-          variant: "destructive",
-        });
-      };
-      reader.readAsArrayBuffer(file);
-    }
-    
+    // Placeholder logic
+    toast({ title: "Not Implemented", description: "File import needs to be connected to a backend.", variant: "destructive" });
     if (event.target) {
       event.target.value = '';
     }

@@ -16,8 +16,6 @@ import { cn } from '@/lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { createClient } from '@/lib/supabase/client';
-
 
 const MAX_SCORE_PER_CRITERIA = Math.max(...evaluationLevels.map(l => l.score));
 
@@ -26,7 +24,6 @@ export default function StudentEvaluationPage() {
   const router = useRouter();
   const { user, role } = useAuth();
   const { toast } = useToast();
-  const supabase = createClient();
 
   const activityId = params.activityId as string;
   const studentId = params.studentId as string;
@@ -41,49 +38,9 @@ export default function StudentEvaluationPage() {
     setLoading(true);
     
     try {
-        const activityPromise = supabase.from('activities').select('*').eq('id', activityId).abortSignal(signal).single();
-        const studentPromise = supabase.from('students').select('*').eq('id', studentId).abortSignal(signal).single();
-        const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
-        const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
-        
-        const [
-            { data: activityData, error: activityError },
-            { data: studentData, error: studentError },
-            { data: existingEval, error: evalError },
-            { data: existingStatus, error: statusError }
-        ] = await Promise.all([activityPromise, studentPromise, evaluationPromise, statusPromise]);
-
-        if (signal.aborted) return;
-
-        if (activityError || studentError) {
-            if (activityError && activityError.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch activity details.', variant: 'destructive' });
-            }
-            if (studentError && studentError.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
-            }
-            setLoading(false);
-            return;
-        }
-        
-        setActivity(activityData as Activity);
-        setStudent(studentData);
-
-        if (existingEval) {
-          setEvaluation(existingEval);
-        } else {
-          setEvaluation({
-            studentId,
-            activityId,
-            criteriaEvaluations: [],
-            overallComment: '',
-            totalScore: 0,
-          });
-        }
-
-        if (existingStatus) {
-            setStatus(existingStatus.status);
-        }
+        // Placeholder for fetching data
+        console.log("Fetching evaluation data for:", { activityId, studentId });
+        toast({ title: 'Data Fetching Not Implemented', description: 'This page needs to be connected to a backend.', variant: 'destructive'});
         
     } catch (error: any) {
         if (error.name !== 'AbortError') {
@@ -95,7 +52,7 @@ export default function StudentEvaluationPage() {
         setLoading(false);
       }
     }
-  }, [activityId, studentId, supabase, toast]);
+  }, [activityId, studentId, toast]);
   
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
@@ -106,7 +63,17 @@ export default function StudentEvaluationPage() {
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    fetchData(signal);
+    // Mock data to prevent crash, since backend is removed
+    setActivity({
+        id: '1', name: 'Sample Activity', description: '', weightage: 100, criteria: [{
+            id: 'c1', text: 'Sample Criterion', weightage: 100, levelDescriptions: {}
+        }]
+    });
+    setStudent({
+        id: '1', name: 'Sample Student', rollNo: 'S01', institution: '', academicYear: '', session: '', semester: ''
+    })
+    setLoading(false);
+    // fetchData(signal); // Commented out as it depends on backend
 
     return () => {
       controller.abort();
@@ -150,7 +117,7 @@ export default function StudentEvaluationPage() {
   }
 
   if (!activity || !student) {
-    return <div className="p-4">Loading evaluation details...</div>;
+    return <div className="p-4">Evaluation data could not be loaded. Please connect to a backend.</div>;
   }
   
   const handleEvaluationChange = (criteriaId: string, levelId: EvaluationLevelId) => {
@@ -185,51 +152,13 @@ export default function StudentEvaluationPage() {
         return;
     }
     
-    const evaluationToSave = {
-        studentId: student.id,
-        activityId: activity.id,
-        criteriaEvaluations: evaluation.criteriaEvaluations,
-        overallComment: evaluation.overallComment,
-        totalScore: evaluation.totalScore, 
-        evaluatorId: user?.id,
-    };
-    
-    const { error: evalError } = await supabase.from('evaluations').upsert(evaluationToSave, { onConflict: 'studentId,activityId' });
-
-    if (evalError) {
-        toast({ title: "Error", description: `Failed to save evaluation: ${evalError.message}`, variant: 'destructive'});
-        return;
-    }
-
-    const statusToSave = {
-        studentId: student.id,
-        activityId: activity.id,
-        status,
-        totalScore: evaluation.totalScore,
-        evaluatorId: user?.id,
-    };
-
-    const { error: statusError } = await supabase.from('activity_statuses').upsert(statusToSave, { onConflict: 'studentId,activityId' });
-
-    if (statusError) {
-        toast({ title: "Error", description: `Failed to update activity status: ${statusError.message}`, variant: 'destructive'});
-        return;
-    }
-
-
+    console.log("Saving evaluation (placeholder):", { evaluation, status });
     toast({
-        title: "Evaluation Saved",
+        title: "Evaluation Saved (Mock)",
         description: `Evaluation for ${student.name} has been saved successfully.`
     });
     
-    const { data: project, error: projectError } = await supabase.from('activities').select('project_id').eq('id', activityId).single();
-    const projectId = project ? project.project_id : null;
-
-    if (projectId) {
-      router.push(`/dashboard/evaluation?projectId=${projectId}&activityId=${activityId}`);
-    } else {
-      router.push(`/dashboard/evaluation?activityId=${activityId}`);
-    }
+    router.push(`/dashboard/evaluation?activityId=${activityId}`);
   };
 
   const handleExportPdf = () => {

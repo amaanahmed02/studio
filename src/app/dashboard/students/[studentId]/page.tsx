@@ -17,7 +17,6 @@ import { useToast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import html2canvas from 'html2canvas';
-import { createClient } from '@/lib/supabase/client';
 
 const StackedCriteriaChart = dynamic(() => import('@/components/charts/StackedCriteriaChart'), {
   ssr: false,
@@ -38,7 +37,6 @@ export default function StudentProfilePage() {
   const { user, role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
   const chartRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [student, setStudent] = useState<Student | null>(null);
@@ -50,114 +48,13 @@ export default function StudentProfilePage() {
   const fetchStudentAndEvaluations = useCallback(async (signal: AbortSignal) => {
     if (!studentId) return;
     setLoading(true);
+    // Placeholder for data fetching
+    console.log("Fetching student profile and evaluations:", { studentId, activityIdFromQuery });
+    setStudent({ id: studentId, name: 'Sample Student', rollNo: 'S01', institution: '', academicYear: '', semester: '', session: '' });
+    setEvaluatedActivitiesData([]);
+    setLoading(false);
 
-    try {
-        const { data: studentData, error: studentError } = await supabase
-            .from('students')
-            .select('*')
-            .eq('id', studentId)
-            .abortSignal(signal)
-            .single();
-            
-        if (studentError) throw studentError;
-        
-        if (!studentData) {
-            toast({ title: 'Error', description: 'Could not find student details.', variant: 'destructive' });
-            setStudent(null);
-            setLoading(false);
-            return;
-        }
-        setStudent(studentData);
-
-        const { data: projects, error: projectsError } = await supabase.from('projects').select('id, activities ( id, name, criteria )').match({
-            academicYear: studentData.academicYear,
-            session: studentData.session,
-            semester: studentData.semester,
-            institution: studentData.institution
-        }).abortSignal(signal);
-
-        if (projectsError) throw projectsError;
-        
-        let activities = (projects as Project[]).flatMap(project => project.activities);
-
-        if (activityIdFromQuery) {
-            activities = activities.filter(act => act.id === activityIdFromQuery);
-        }
-        
-        const activityIds = activities.map(a => a.id);
-        if (activityIds.length === 0) {
-            setEvaluatedActivitiesData([]);
-            setLoading(false);
-            return;
-        }
-
-        const { data: evaluations, error: evaluationsError } = await supabase
-            .from('evaluations')
-            .select('*')
-            .eq('studentId', studentId)
-            .in('activityId', activityIds)
-            .abortSignal(signal);
-        
-        if (evaluationsError) throw evaluationsError;
-        
-        const processedData = activities.map(activity => {
-            const evaluation = evaluations.find(e => e.activityId === activity.id);
-            if (!evaluation || evaluation.totalScore === undefined || activity.criteria.length === 0) {
-              return null;
-            }
-
-            const criteriaScores = (activity.criteria as Criteria[]).map(criterion => {
-              const critEval = (evaluation.criteriaEvaluations as any[]).find(ce => ce.criteriaId === criterion.id);
-              let achieved = 0;
-              if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
-                achieved = parseFloat(((critEval.score / MAX_SCORE_PER_CRITERIA) * criterion.weightage).toFixed(2));
-              }
-              const performance = criterion.weightage > 0 ? (achieved / criterion.weightage) * 100 : 0;
-              
-              return {
-                name: criterion.text,
-                weightage: criterion.weightage,
-                achieved: achieved,
-                performance: performance,
-                yOffset: 0,
-              };
-            });
-
-            let highestPerf = -1;
-            let lowestPerf = 101;
-            criteriaScores.forEach(c => {
-                if(c.performance > highestPerf) highestPerf = c.performance;
-                if(c.performance < lowestPerf) lowestPerf = c.performance;
-            });
-
-            const allSame = criteriaScores.length <= 1 || criteriaScores.every(c => c.performance === (criteriaScores[0]?.performance || 0));
-
-            return {
-              name: activity.name,
-              totalAchieved: evaluation.totalScore,
-              maxPossible: 100,
-              overallComment: evaluation.overallComment,
-              criteria: criteriaScores.map(c => ({
-                  ...c,
-                  isHighest: !allSame && c.performance === highestPerf,
-                  isLowest: !allSame && c.performance === lowestPerf,
-              })),
-            };
-          }).filter(item => item !== null);
-          
-        setEvaluatedActivitiesData(processedData as any[]);
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-            console.error("Fetch student/evaluations error:", error);
-            toast({ title: 'Error', description: 'An unexpected error occurred.', variant: 'destructive' });
-        }
-    } finally {
-        if (!signal.aborted) {
-            setLoading(false);
-        }
-    }
-
-  }, [studentId, activityIdFromQuery, supabase, toast]);
+  }, [studentId, activityIdFromQuery, toast]);
   
   useEffect(() => {
     const controller = new AbortController();
@@ -189,104 +86,7 @@ export default function StudentProfilePage() {
     }
     
     setIsExporting(true);
-
-    const doc = new jsPDF();
-    
-    doc.setFontSize(20);
-    doc.text("Student Performance Report", 14, 22);
-    
-    doc.setFontSize(12);
-    doc.text(`Student: ${student.name}`, 14, 32);
-    doc.text(`Register No: ${student.rollNo}`, 14, 38);
-
-    let yPos = 50;
-
-    if (chartRef.current) {
-        try {
-            const canvas = await html2canvas(chartRef.current, {
-                scale: 2,
-                backgroundColor: null,
-            });
-            const imgData = canvas.toDataURL('image/png');
-            const imgProps = doc.getImageProperties(imgData);
-            const pdfWidth = doc.internal.pageSize.getWidth();
-            const pdfHeight = doc.internal.pageSize.getHeight();
-            const imgWidth = pdfWidth - 28;
-            const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
-
-            if (yPos + imgHeight > pdfHeight - 20) {
-                doc.addPage();
-                yPos = 20;
-            }
-
-            doc.addImage(imgData, 'PNG', 14, yPos, imgWidth, imgHeight);
-            yPos += imgHeight + 10;
-
-        } catch (error) {
-            console.error("Error generating chart image:", error);
-            toast({
-                title: "Chart Export Failed",
-                description: "Could not include the chart in the PDF.",
-                variant: "destructive",
-            });
-        }
-    }
-
-
-    evaluatedActivitiesData.forEach((activity) => {
-        if (yPos > 250) {
-            doc.addPage();
-            yPos = 20;
-        }
-
-        doc.setFontSize(14);
-        doc.setFont('helvetica', 'bold');
-        doc.text(activity.name, 14, yPos);
-        yPos += 7;
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(11);
-        doc.text(`Total Score: ${activity.totalAchieved.toFixed(2)}%`, 14, yPos);
-        yPos += 5;
-
-        const tableColumn = ["Criterion", "Weightage (%)", "Achieved Score (%)"];
-        const tableRows: (string | number)[][] = activity.criteria.map((crit: any) => [
-            crit.name,
-            `${crit.weightage.toFixed(2)}%`,
-            `${crit.achieved.toFixed(2)}%`
-        ]);
-
-        autoTable(doc, {
-            head: [tableColumn],
-            body: tableRows,
-            startY: yPos,
-            theme: 'grid',
-            headStyles: { fillColor: [41, 128, 185] }
-        });
-        
-        yPos = (doc as any).lastAutoTable.finalY + 15;
-
-        if (activity.overallComment) {
-             if (yPos > 260) {
-                doc.addPage();
-                yPos = 20;
-            }
-            doc.setFontSize(12);
-            doc.setFont('helvetica', 'bold');
-            doc.text("Overall Comments:", 14, yPos);
-            yPos += 7;
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'normal');
-            const splitComments = doc.splitTextToSize(activity.overallComment, 180);
-            doc.text(splitComments, 14, yPos);
-            yPos += splitComments.length * 5 + 10;
-        }
-    });
-
-    doc.save(`PerformanceReport_${student.name.replace(/\s+/g, '_')}.pdf`);
-    toast({
-        title: "PDF Exported",
-        description: `Performance report for ${student.name} has been downloaded.`,
-    });
+    toast({ title: 'Export Not Implemented', description: 'This functionality requires a backend.' });
     setIsExporting(false);
   };
   

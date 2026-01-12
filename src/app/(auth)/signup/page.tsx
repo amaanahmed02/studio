@@ -301,7 +301,7 @@ const institutions = [
     { code: "TN09", name: "School of Architecture, MSEC Kilakarai" },
     { code: "TN10", name: "School of Building and Environment, Sathyabama Univ." },
     { code: "TN11", name: "School of Architecture, Thiagarajar College of Eng." },
-    { code: "TN12", name: "School of Architecture and Planning, Periyar Maniammai" },
+    { code: "TN12", name: "School of Planning and Architecture, Periyar Maniammai" },
     { code: "TN13", name: "MEASI Academy of Architecture" },
     { code: "TN15", name: "Tamilnadu School of Architecture" },
     { code: "TN16", name: "McGans Ooty School of Architecture" },

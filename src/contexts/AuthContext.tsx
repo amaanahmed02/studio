@@ -5,10 +5,7 @@ import type { User, UserRole } from '@/types';
 import React, { createContext, useContext, useState, ReactNode, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
-import { createClient } from '@/lib/supabase/client';
-import type { User as SupabaseUser, AuthError } from '@supabase/supabase-js';
 
-// Extend the signup data type to include optional registerNumber
 export type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
   password: string;
   registerNumber?: string;
@@ -30,131 +27,44 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
 
-  // Fetches user profile from 'profiles' table
-  const fetchUserProfile = useCallback(async (supabaseUser: SupabaseUser, signal?: AbortSignal): Promise<User | null> => {
-    const query = supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', supabaseUser.id)
-      .single();
-    
-    if (signal) {
-        query.abortSignal(signal);
-    }
-    
-    const { data: profile, error } = await query;
-
-    if (error) {
-      if (error.name !== 'AbortError') {
-          console.error('Error fetching user profile:', error.message);
-      }
-      return null;
-    }
-    
-    return {
-      id: profile.id,
-      email: profile.email,
-      name: profile.name,
-      role: profile.role,
-      institution: profile.institution,
-      department: profile.department,
-      academicYear: profile.academicYear,
-      session: profile.session,
-      semester: profile.semester
-    };
-  }, [supabase]);
-
-  // Effect to listen for auth state changes
   useEffect(() => {
-    const controller = new AbortController();
-    const signal = controller.signal;
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      setIsLoading(true);
-      if (session?.user) {
-        const userProfile = await fetchUserProfile(session.user, signal);
-        if (!signal.aborted) {
-          setUser(userProfile);
-          if (!userProfile && event !== 'SIGNED_OUT') {
-             console.error("Profile not found after login/signup. The user might not have a profile record.");
-          }
-        }
-      } else {
-        if (!signal.aborted) {
-          setUser(null);
-          if (event === 'SIGNED_OUT') {
-              router.push('/login');
-          }
-        }
-      }
-      if (!signal.aborted) {
-        setIsLoading(false);
-      }
-    });
-    
-    // Initial check
-    (async () => {
-        try {
-            const { data: { session }, error } = await supabase.auth.getSession();
-            if (error && error.name !== 'AbortError') throw error;
-            if (session?.user && !signal.aborted) {
-                const userProfile = await fetchUserProfile(session.user, signal);
-                if (!signal.aborted) {
-                  setUser(userProfile);
-                }
-            }
-        } catch (error: any) {
-            if (error.name !== 'AbortError') {
-                console.error("Initial auth check error:", error);
-            }
-        } finally {
-            if (!signal.aborted) {
-                setIsLoading(false);
-            }
-        }
-    })();
-
-
-    return () => {
-      subscription.unsubscribe();
-      controller.abort();
-    };
-  }, [supabase, fetchUserProfile, router]);
+    // In a real app, you'd check for a session here
+    setIsLoading(false);
+  }, []);
 
  const signup = useCallback(async (userData: SignupData) => {
-    const { data, error } = await supabase.functions.invoke('create-user', {
-      body: userData,
-    });
-    
-    if (error) {
-      // The 'data' object from a failed function invoke contains the actual error message
-      const errorMessage = data?.error || error.message;
-      throw new Error(errorMessage);
-    }
-
+    console.log("Signing up user (mock):", userData);
     toast({
-        title: "Signup Successful",
-        description: "Please check your email to verify your account, then you can log in.",
+        title: "Signup Successful (Mock)",
+        description: "In a real app, you would get a verification email.",
     });
-    
     router.push('/login');
-
-  }, [supabase, router, toast]);
+  }, [router, toast]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      throw new Error(error.message || "Invalid email or password.");
-    }
-    // onAuthStateChange handles fetching profile and setting state.
+    console.log("Logging in user (mock):", email);
+    // Mock user object
+    const mockUser: User = {
+        id: '123',
+        email,
+        name: 'Test User',
+        role: 'Faculty', // or 'Student' to test different roles
+        institution: 'Test University',
+        department: 'Architecture',
+        academicYear: '2024-2025',
+        session: 'Odd',
+        semester: '1'
+    };
+    setUser(mockUser);
     router.push('/dashboard');
-  }, [supabase, router]);
+  }, [router]);
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
-  }, [supabase]);
+    console.log("Logging out user (mock)");
+    setUser(null);
+    router.push('/login');
+  }, [router]);
 
 
   const authContextValue = useMemo(() => ({

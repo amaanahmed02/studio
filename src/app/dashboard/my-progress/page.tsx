@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { createClient } from '@/lib/supabase/client';
 import type { Student } from '@/types';
 
 
@@ -14,7 +13,6 @@ export default function MyProgressRedirectPage() {
   const { user, role, isLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
   const [student, setStudent] = useState<Student | null>(null);
   const [isFetchingStudent, setIsFetchingStudent] = useState(true);
 
@@ -29,35 +27,23 @@ export default function MyProgressRedirectPage() {
 
     const fetchStudent = async () => {
         setIsFetchingStudent(true);
-        const { data, error } = await supabase
-            .from('students')
-            .select('*')
-            .eq('userId', user.id)
-            .single();
-
-        if (error && error.code !== 'PGRST116') {
-             toast({
-                title: "Error",
-                description: "Could not find your performance data. Please contact support.",
-                variant: "destructive"
-            });
-            router.replace('/dashboard');
-        } else if (data) {
-            setStudent(data);
-        } else {
-             toast({
-                title: "Student Record Not Found",
-                description: "We could not find your performance data. Please contact support.",
-                variant: "destructive"
-            });
-            router.replace('/dashboard');
-        }
+        // Placeholder for fetching student data
+        console.log('Fetching student record for user:', user.id);
+        toast({
+            title: "Not Implemented",
+            description: "Fetching student data needs to be implemented.",
+            variant: "destructive"
+        });
+        // In a real app, you'd fetch from your DB. Example:
+        // const { data, error } = await supabase.from('students')...
+        // setStudent(data);
         setIsFetchingStudent(false);
+        router.replace('/dashboard'); // Redirect back as this is not implemented
     }
     
     fetchStudent();
 
-  }, [user, role, isLoading, router, toast, supabase]);
+  }, [user, role, isLoading, router, toast]);
 
   useEffect(() => {
     if (student) {

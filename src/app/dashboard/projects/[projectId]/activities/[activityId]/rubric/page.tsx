@@ -18,8 +18,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { createClient } from '@/lib/supabase/client';
-
 
 export default function ManageRubricPage() {
   const params = useParams();
@@ -28,7 +26,6 @@ export default function ManageRubricPage() {
   const { role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
 
   const [activity, setActivity] = useState<Activity | null>(null);
   const [projectTitle, setProjectTitle] = useState<string>('');
@@ -51,19 +48,14 @@ export default function ManageRubricPage() {
     const fetchActivityData = async () => {
         if (!activityId || !projectId) return;
         setLoading(true);
-        const { data: activityData, error: activityError } = await supabase.from('activities').select('*').eq('id', activityId).single();
-        const { data: projectData, error: projectError } = await supabase.from('projects').select('title').eq('id', projectId).single();
-
-        if (activityError || projectError) {
-            toast({title: "Error", description: "Could not fetch activity or project data.", variant: "destructive"});
-        } else {
-            setActivity(activityData as Activity);
-            setProjectTitle(projectData.title);
-        }
+        // Placeholder for fetching data
+        console.log("Fetching data for rubric:", { activityId, projectId });
+        setActivity({ id: activityId, name: "Sample Activity", description: "", weightage: 100, criteria: [] });
+        setProjectTitle("Sample Project");
         setLoading(false);
     };
     fetchActivityData();
-  }, [projectId, activityId, supabase, toast]);
+  }, [projectId, activityId, toast]);
 
   const handleOpenAddForm = () => {
     setCriterionToEdit(null);
@@ -104,14 +96,10 @@ export default function ManageRubricPage() {
       return;
     }
     
-    const { error } = await supabase.from('activities').update({ criteria: activity.criteria }).eq('id', activity.id);
-
-    if (error) {
-        toast({ title: "Changes Not Saved", description: `Failed to update rubric: ${error.message}`, variant: "destructive" });
-    } else {
-        toast({ title: "Changes Saved", description: "Rubric updated successfully." });
-        router.push(`/dashboard/projects/${projectId}`);
-    }
+    // Placeholder for saving changes
+    console.log("Saving rubric changes (mock):", activity.criteria);
+    toast({ title: "Changes Saved (Mock)", description: "Rubric updated successfully." });
+    router.push(`/dashboard/projects/${projectId}`);
   };
 
   if (loading) {

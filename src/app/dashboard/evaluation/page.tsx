@@ -25,9 +25,6 @@ import autoTable from 'jspdf-autotable';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import CriteriaPerformanceChart from '@/components/charts/CriteriaPerformanceChart';
 import html2canvas from 'html2canvas';
-import { createRoot } from 'react-dom/client';
-import { createClient } from '@/lib/supabase/client';
-
 
 type StatusFilter = ActivityStatus['status'] | 'All';
 
@@ -35,7 +32,6 @@ export default function EvaluationPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const supabase = createClient();
   
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(searchParams.get('projectId'));
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(searchParams.get('activityId'));
@@ -62,26 +58,12 @@ export default function EvaluationPage() {
         return;
     };
     setLoadingProjects(true);
-    try {
-        const { data, error } = await supabase.from('projects').select('*, activities(*)').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-        
-        if (error) {
-            throw error;
-        }
-        setStudioProjects(data as Project[]);
-
-    } catch(error: any) {
-        if (error.name !== 'AbortError') {
-             console.error("Fetch projects error:", error);
-             toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
-        }
-        setStudioProjects([]);
-    } finally {
-      if (!signal.aborted) {
-        setLoadingProjects(false);
-      }
-    }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+    // Placeholder for fetching projects
+    console.log("Fetching projects...");
+    setStudioProjects([]);
+    setLoadingProjects(false);
+    
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
 
   const fetchStudents = useCallback(async (signal: AbortSignal) => {
     if (!filtersSet || !effectiveInstitution) {
@@ -89,50 +71,21 @@ export default function EvaluationPage() {
         return;
     };
     setLoadingStudents(true);
-    try {
-        const { data, error } = await supabase.from('students').select('*').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-        if (error) {
-            throw error;
-        }
-        setStudioStudents(data as Student[]);
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-            console.error("Fetch students error:", error);
-            toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
-        }
-        setStudioStudents([]);
-    } finally {
-        if (!signal.aborted) {
-            setLoadingStudents(false);
-        }
-    }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+    // Placeholder for fetching students
+    console.log("Fetching students...");
+    setStudioStudents([]);
+    setLoadingStudents(false);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
 
   const fetchStatuses = useCallback(async (signal: AbortSignal) => {
     if (!selectedActivityId || selectedActivityId === 'project-total' || studioStudents.length === 0) {
       setStudentStatuses([]);
       return;
     }
-    const studentIds = studioStudents.map(s => s.id);
-    try {
-        const { data, error } = await supabase
-          .from('activity_statuses')
-          .select('*')
-          .eq('activityId', selectedActivityId)
-          .in('studentId', studentIds)
-          .abortSignal(signal);
-
-        if (error) throw error;
-        setStudentStatuses(data);
-
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-            console.error("Fetch statuses error:", error);
-            toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
-        }
-        setStudentStatuses([]);
-    }
-  }, [selectedActivityId, studioStudents, supabase, toast]);
+    // Placeholder for fetching statuses
+    console.log("Fetching statuses for activity:", selectedActivityId);
+    setStudentStatuses([]);
+  }, [selectedActivityId, studioStudents, toast]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,10 +123,9 @@ export default function EvaluationPage() {
     
     if (type === 'project') {
       currentParams.set('projectId', id);
-      // Automatically select 'project-total' when a new project is chosen
       currentParams.set('activityId', 'project-total'); 
       router.push(`/dashboard/evaluation?${currentParams.toString()}`);
-    } else { // activity
+    } else {
       currentParams.set('activityId', id);
       router.push(`/dashboard/evaluation?${currentParams.toString()}`);
     }
@@ -222,9 +174,7 @@ export default function EvaluationPage() {
   const showProjectTotal = selectedActivityId === 'project-total';
   
   const handleExport = (format: 'pdf' | 'excel') => {
-    // This will need to be refactored for Supabase
-    // exportProjectTotal(format);
-    // exportStudentList(format);
+    toast({ title: 'Not Implemented', description: 'Export functionality needs a backend connection.' });
   };
   
   return (
@@ -303,7 +253,7 @@ export default function EvaluationPage() {
                 </p>
               </div>
             ) : showProjectTotal ? (
-              <div className="text-center py-10">Project Total View - Needs Supabase implementation</div>
+              <div className="text-center py-10 text-muted-foreground">Project Total View - Needs backend implementation.</div>
             ) : selectedActivity ? (
               loadingStudents ? (
                 <div className="flex items-center justify-center py-10">
@@ -426,7 +376,6 @@ interface ActivityDetailDialogProps {
 
 function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, studioFilters }: ActivityDetailDialogProps) {
     const [chartData, setChartData] = useState<any>(null);
-    const supabase = createClient();
     const { toast } = useToast();
 
     useEffect(() => {
@@ -436,76 +385,16 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
         const signal = controller.signal;
 
         const fetchChartData = async () => {
-            try {
-                const studentsPromise = supabase.from('students').select('id').match(studioFilters).abortSignal(signal);
-                const activityPromise = supabase.from('activities').select('criteria').eq('id', activityId).abortSignal(signal).single();
-
-                const [{ data: students, error: studentsError }, { data: activity, error: activityError }] = await Promise.all([studentsPromise, activityPromise]);
-
-                if (signal.aborted) return;
-                
-                if (studentsError) throw studentsError;
-                if (activityError) throw activityError;
-                
-                if (!students || !activity || students.length === 0 || activity.criteria.length === 0) {
-                    setChartData({ criteriaAverages: [], classAverage: 0 });
-                    return;
-                }
-
-                const studentIds = students.map(s => s.id);
-                const { data: evaluations, error: evaluationsError } = await supabase
-                    .from('evaluations')
-                    .select('totalScore, criteriaEvaluations')
-                    .eq('activityId', activityId)
-                    .in('studentId', studentIds)
-                    .abortSignal(signal);
-
-                if (signal.aborted) return;
-                if (evaluationsError) throw evaluationsError;
-
-                let totalActivityScore = 0;
-                const criteriaTotals: Record<string, { totalAchieved: number; count: number }> = {};
-                (activity.criteria as Criteria[]).forEach(c => {
-                    criteriaTotals[c.id] = { totalAchieved: 0, count: 0 };
-                });
-
-                evaluations.forEach(evaluation => {
-                    totalActivityScore += evaluation.totalScore || 0;
-                    (evaluation.criteriaEvaluations as CriteriaEvaluation[]).forEach(critEval => {
-                        const criterion = (activity.criteria as Criteria[]).find(c => c.id === critEval.criteriaId);
-                        if (criterion && criterion.weightage > 0) {
-                            const maxScore = Math.max(...evaluationLevels.map(l => l.score));
-                            const achievedPercentage = (critEval.score / maxScore) * 100;
-                            if (criteriaTotals[critEval.criteriaId]) {
-                                criteriaTotals[critEval.criteriaId].totalAchieved += achievedPercentage;
-                                criteriaTotals[critEval.criteriaId].count += 1;
-                            }
-                        }
-                    });
-                });
-
-                const classAverageScore = evaluations.length > 0 ? totalActivityScore / evaluations.length : 0;
-                
-                const criteriaAverages = (activity.criteria as Criteria[]).map(criterion => {
-                    const total = criteriaTotals[criterion.id];
-                    const average = total && total.count > 0 ? total.totalAchieved / total.count : 0;
-                    return { name: criterion.text, performance: parseFloat(average.toFixed(2)) };
-                });
-
-                setChartData({ activityName: activityName, classAverage: parseFloat(classAverageScore.toFixed(2)), criteriaAverages });
-            } catch (error: any) {
-                 if (error.name !== 'AbortError') {
-                    console.error("Fetch chart data error:", error);
-                    toast({ title: "Error", description: "Failed to fetch chart data.", variant: 'destructive'});
-                 }
-            }
+            // Placeholder for fetching data
+            console.log("Fetching chart data for activity:", activityId);
+            setChartData({ criteriaAverages: [], classAverage: 0 }); // Mock empty data
         };
         fetchChartData();
 
         return () => {
             controller.abort();
         }
-    }, [open, activityId, activityName, studioFilters, supabase, toast]);
+    }, [open, activityId, activityName, studioFilters, toast]);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

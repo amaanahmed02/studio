@@ -31,7 +31,6 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { FilterProvider } from '@/contexts/FilterContext';
 import Image from 'next/image';
 import type { Student } from '@/types';
-import { createClient } from '@/lib/supabase/client';
 
 
 const facultyNavItems = [
@@ -108,7 +107,6 @@ export default function DashboardLayout({
   const { user, role, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const supabase = createClient();
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const isMobile = useIsMobile();
   const [studentRecord, setStudentRecord] = useState<Student | null>(null);
@@ -119,18 +117,18 @@ export default function DashboardLayout({
     }
   }, [user, isLoading, router]);
 
-
+  // This effect is a placeholder for fetching student-specific data
   useEffect(() => {
     const fetchStudentRecord = async () => {
         if (role === 'Student' && user) {
-            const { data, error } = await supabase.from('students').select('*').eq('userId', user.id).single();
-            if (data) {
-                setStudentRecord(data);
-            }
+            // Placeholder: In a real app, you would fetch this from your database
+            // For now, we'll create a mock student record to allow navigation
+            console.log("Fetching student record for user:", user.id);
+            // setStudentRecord(data); 
         }
     };
     fetchStudentRecord();
-  }, [role, user, supabase]);
+  }, [role, user]);
 
 
   const getStudentNavItemHref = (baseHref: string) => {
@@ -150,7 +148,7 @@ export default function DashboardLayout({
     const title = getPageTitle(pathname, role, studentRecord);
     const navItem = navItems.find((item) => pathname.startsWith(item.href) && item.href !== '/dashboard') || navItems.find(item => item.title === 'Projects');
     
-    if (title && navItem) {
+    if (title && navItem && user) {
         addHistoryItem({
             href: pathname,
             title: title,

@@ -23,7 +23,6 @@ import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import Image from 'next/image';
 import { useFilters } from '@/contexts/FilterContext';
-import { createClient } from '@/lib/supabase/client';
 
 const AddProjectForm = ({ onAddProject, open, setOpen }: { onAddProject: (project: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [title, setTitle] = useState('');
@@ -134,7 +133,6 @@ export default function ProjectsPage() {
   const [isAddProjectDialogOpen, setIsAddProjectDialogOpen] = useState(false);
   const [isRemoveProjectDialogOpen, setIsRemoveProjectDialogOpen] = useState(false);
   const { toast } = useToast();
-  const supabase = createClient();
   
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
@@ -145,38 +143,12 @@ export default function ProjectsPage() {
     };
 
     setLoading(true);
-    let query = supabase
-        .from('projects')
-        .select('*, activities(*)')
-        .eq('academicYear', academicYear)
-        .eq('session', session)
-        .eq('semester', semester)
-        .eq('institution', effectiveInstitution)
-        .abortSignal(signal);
+    // Placeholder for fetching projects
+    console.log("Fetching projects for:", { academicYear, session, semester, effectiveInstitution });
+    setProjects([]);
+    setLoading(false);
     
-    try {
-      const { data, error } = await query;
-      
-      if (signal.aborted) return;
-      if (error) {
-          if (error.name !== 'AbortError') {
-            console.error('Error fetching projects:', error);
-            toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
-          }
-          setProjects([]);
-      } else {
-          setProjects(data as Project[]);
-      }
-    } catch(error: any) {
-      if (error.name !== 'AbortError') {
-        toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
-      }
-    } finally {
-      if (!signal.aborted) {
-        setLoading(false);
-      }
-    }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
 
 
   useEffect(() => {
@@ -188,33 +160,17 @@ export default function ProjectsPage() {
 
   const handleAddProject = async (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
     if (!filtersSet || !effectiveInstitution) return;
-    
-    const { data, error } = await supabase.from('projects').insert([{
-        ...newProjectData,
-        academicYear,
-        session,
-        semester,
-        institution: effectiveInstitution,
-    }]).select();
-
-    if (error) {
-        toast({ title: "Error", description: "Could not add project.", variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Project added successfully." });
-        const controller = new AbortController();
-        fetchProjects(controller.signal); // Refresh the list
-    }
+    console.log("Adding project:", newProjectData);
+    toast({ title: "Success", description: "Project added (mock)." });
+    const controller = new AbortController();
+    fetchProjects(controller.signal); // Refresh the list
   };
   
   const handleRemoveProject = async (projectId: string) => {
-    const { error } = await supabase.from('projects').delete().eq('id', projectId);
-    if(error){
-        toast({ title: "Error", description: "Failed to remove project.", variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Project removed successfully." });
-        const controller = new AbortController();
-        fetchProjects(controller.signal); // Refresh the list
-    }
+    console.log("Removing project:", projectId);
+    toast({ title: "Success", description: "Project removed (mock)." });
+    const controller = new AbortController();
+    fetchProjects(controller.signal); // Refresh the list
   };
 
   const displayedProjects = useMemo(() => {

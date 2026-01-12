@@ -16,7 +16,6 @@ import { PlusCircle, Trash2, Edit3, Eye, BookOpen, Loader2, CheckCircle, Clock, 
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { createClient } from '@/lib/supabase/client';
 
 interface AddActivityFormProps {
   projectId: string;
@@ -240,7 +239,6 @@ export default function ProjectDetailPage() {
   const projectId = params.projectId as string;
   const { user, role } = useAuth();
   const { toast } = useToast();
-  const supabase = createClient();
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
@@ -248,30 +246,11 @@ export default function ProjectDetailPage() {
   const fetchProject = useCallback(async (signal: AbortSignal) => {
     if (!projectId) return;
     setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('projects')
-        .select('*, activities(*)')
-        .eq('id', projectId)
-        .abortSignal(signal)
-        .single();
-
-      if (error) throw error;
-      
-      setProject(data as Project);
-
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-          console.error('Error fetching project:', error);
-          toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
-        }
-        setProject(null);
-    } finally {
-        if (!signal.aborted) {
-          setLoading(false);
-        }
-    }
-  }, [projectId, supabase, toast]);
+    // Placeholder for fetching project details
+    console.log("Fetching project:", projectId);
+    setProject({ id: projectId, title: "Sample Project", description: "This is a sample project description.", activities: [], allActivities: [], institution: '', academicYear: '', semester: '', session: '' });
+    setLoading(false);
+  }, [projectId, toast]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -292,66 +271,34 @@ export default function ProjectDetailPage() {
 
   const handleAddActivity = async (newActivityData: Omit<Activity, 'id' | 'criteria' | 'templateName'>) => {
     if (!project) return;
-    const { data, error } = await supabase.from('activities').insert([{
-        ...newActivityData,
-        project_id: project.id,
-        criteria: []
-    }]).select();
-
-    if (error) {
-        toast({ title: "Error", description: "Could not add activity.", variant: "destructive" });
-        console.error(error);
-    } else {
-        toast({ title: "Success", description: "Activity added." });
-        const controller = new AbortController();
-        fetchProject(controller.signal); // Re-fetch project to get updated activities
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Activity added (mock)." });
+    const controller = new AbortController();
+    fetchProject(controller.signal); // Re-fetch project to get updated activities
   };
   
   const handleEditActivity = async (activityId: string, updatedData: { name: string; description: string, weightage: number }) => {
-    const { error } = await supabase
-        .from('activities')
-        .update(updatedData)
-        .eq('id', activityId);
-    
-    if (error) {
-        toast({ title: "Error", description: "Failed to update activity.", variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Activity updated." });
-        const controller = new AbortController();
-        fetchProject(controller.signal);
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Activity updated (mock)." });
     setActivityToEdit(null);
+    const controller = new AbortController();
+    fetchProject(controller.signal);
   };
 
   const handleUpdateAllWeightages = async (updatedActivities: Activity[]) => {
-      const updates = updatedActivities.map(act => 
-        supabase.from('activities').update({ weightage: act.weightage }).eq('id', act.id)
-      );
-
-      const results = await Promise.all(updates);
-      const hasError = results.some(res => res.error);
-
-      if (hasError) {
-          toast({title: "Error", description: "Some weightages failed to update.", variant: "destructive"});
-      } else {
-          toast({title: "Success", description: "Activity weightages updated."});
-      }
+      // Placeholder logic
+      toast({title: "Success", description: "Activity weightages updated (mock)."});
       const controller = new AbortController();
       fetchProject(controller.signal);
   };
 
 
   const handleRemoveActivity = async (activityId: string) => {
-    const { error } = await supabase.from('activities').delete().eq('id', activityId);
-    if(error) {
-        toast({ title: "Error", description: "Failed to remove activity.", variant: "destructive" });
-    } else {
-        toast({ title: "Success", description: "Activity removed." });
-        const controller = new AbortController();
-        fetchProject(controller.signal);
-    }
+    // Placeholder logic
+    toast({ title: "Success", description: "Activity removed (mock)." });
     setActivityToRemove(null);
+    const controller = new AbortController();
+    fetchProject(controller.signal);
   };
 
   const studentActivityStatuses = useMemo(() => {
