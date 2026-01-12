@@ -6,13 +6,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
-import React, { useState, FormEvent } from "react";
-import { Loader2, LogIn, Eye, EyeOff } from "lucide-react";
+import React, { useState, FormEvent, useEffect } from "react";
+import { Loader2, LogIn, Eye, EyeOff, MailCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -22,6 +23,17 @@ export default function LoginPage() {
   const { login } = useAuth();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [showSignupSuccess, setShowSignupSuccess] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('signup') === 'success') {
+      setShowSignupSuccess(true);
+      // Optional: remove the query param from URL so it doesn't show on refresh
+      router.replace('/login', { scroll: false });
+    }
+  }, [searchParams, router]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -56,6 +68,16 @@ export default function LoginPage() {
           
         </CardHeader>
         <CardContent>
+          {showSignupSuccess && (
+              <Alert className="mb-6 border-green-500 bg-green-50 dark:bg-green-900/20">
+                <MailCheck className="h-4 w-4 !text-green-600" />
+                <AlertTitle className="text-green-700 dark:text-green-300">Check Your Email!</AlertTitle>
+                <AlertDescription className="text-green-600 dark:text-green-400">
+                  We've sent you a verification link. Please click it to confirm your account before logging in.
+                </AlertDescription>
+              </Alert>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>

@@ -44,29 +44,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         if (error) {
           console.error("Error fetching user profile:", error);
-          if (error.code === '42501') { // RLS policy violation
+          if (error.code === 'PGRST116') { // "Object not found" -> RLS returned 0 rows
              toast({
-                title: "Permission Denied",
-                description: "Your app does not have permission to read user profiles. Please check your database's Row Level Security (RLS) policies for the 'profiles' table to ensure authenticated users can read their own profile.",
-                variant: "destructive",
-                duration: 10000
-             });
-          } else if (error.code === 'PGRST116') { // "Object not found"
-             toast({
-                title: "Profile Missing",
-                description: "Your user seems to be authenticated, but we could not find a corresponding profile. Please try signing up again or contact support if the issue persists.",
+                title: "Profile Not Found",
+                description: "We couldn't find your profile. If you just signed up, please try logging in again. Contact support if the issue persists.",
                 variant: "destructive"
              });
           } else {
              toast({
-                title: "Error fetching profile",
-                description: "An unexpected error occurred while fetching your user details.",
+                title: "Error Fetching Profile",
+                description: "An unexpected error occurred while fetching your details.",
                 variant: "destructive"
              });
           }
+          await supabase.auth.signOut();
           setUser(null);
-          // Don't sign out here, as it might be a temporary network issue. 
-          // The user is technically logged in.
         } else if (profile) {
           setUser(profile as User);
 
@@ -119,14 +111,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        await processUser(session?.user ?? null);
-        if (event === 'SIGNED_IN') {
-            router.refresh();
-            router.push('/dashboard');
+        // We only process user on SIGNED_IN or INITIAL_SESSION
+        // SIGNED_OUT is handled separately to avoid issues
+        if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+            await processUser(session?.user ?? null);
+            if(session?.user) router.push('/dashboard');
         }
         if (event === 'SIGNED_OUT') {
-            router.refresh();
+            setUser(null);
+            setStudentRecord(null);
             router.push('/login');
+        }
+        if (event === 'USER_UPDATED') {
+            await processUser(session?.user ?? null);
         }
       }
     );
@@ -157,7 +154,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signup = async (userData: SignupData) => {
     const { email, password, name, role, institution, department, registerNumber } = userData;
 
-    const { error } = await supabase.auth.signUp({
+    // This data is passed to the database trigger
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -166,7 +164,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           role,
           institution,
           department,
-          register_number: registerNumber, // pass register_number to metadata
+          registerNumber, // Ensure the trigger can access this
         },
       },
     });
@@ -175,12 +173,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       throw new Error(error.message);
     }
 
-    toast({
-        title: "Signup Successful",
-        description: "Please check your email to verify your account and log in.",
-    });
+    // IMPORTANT: Sign out the user immediately after signup.
+    // This prevents the onAuthStateChange listener from firing with a session that isn't fully ready for RLS.
+    // The user MUST verify their email and log in properly.
+    if (data.user) {
+        await supabase.auth.signOut();
+    }
 
-    router.push('/login');
+    toast({
+        title: "Signup Successful!",
+        description: "Please check your email to verify your account before logging in.",
+        duration: 10000,
+    });
+    
+    // Redirect to login page with a query param to show a message
+    router.push('/login?signup=success');
   };
 
   const value = {
