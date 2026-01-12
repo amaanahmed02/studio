@@ -38,8 +38,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password); 
-      // Manually redirect on success
-      router.push('/dashboard');
+      // The login function in AuthContext will handle redirection on success.
     } catch (error) {
       toast({
         title: "Login Failed",

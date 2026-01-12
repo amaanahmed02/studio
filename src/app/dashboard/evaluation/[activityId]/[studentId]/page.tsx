@@ -191,7 +191,7 @@ export default function StudentEvaluationPage() {
     const { error: evalError } = await supabase.from('evaluations').upsert(evaluationToSave, { onConflict: 'studentId,activityId' });
 
     if (evalError) {
-        toast({ title: "Error", description: "Failed to save evaluation.", variant: 'destructive'});
+        toast({ title: "Error", description: `Failed to save evaluation: ${evalError.message}`, variant: 'destructive'});
         return;
     }
 
@@ -206,7 +206,7 @@ export default function StudentEvaluationPage() {
     const { error: statusError } = await supabase.from('activity_statuses').upsert(statusToSave, { onConflict: 'studentId,activityId' });
 
     if (statusError) {
-        toast({ title: "Error", description: "Failed to update activity status.", variant: 'destructive'});
+        toast({ title: "Error", description: `Failed to update activity status: ${statusError.message}`, variant: 'destructive'});
         return;
     }
 

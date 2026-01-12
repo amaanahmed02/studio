@@ -450,6 +450,7 @@ export default function SignupPage() {
           role,
           registerNumber: role === 'Student' ? registerNumber : undefined,
       });
+      // The signup function now handles redirection, so no need to do it here.
     } catch (error) {
       toast({
         title: 'Signup Failed',
