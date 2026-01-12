@@ -1,5 +1,0 @@
--- This file is no longer needed as user creation is handled by an Edge Function.
--- You can safely delete this file from your project and remove the trigger from your Supabase database.
--- To remove the trigger, you can run the following SQL in your Supabase SQL Editor:
--- DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
--- DROP FUNCTION IF EXISTS public.handle_new_user();

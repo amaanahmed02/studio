@@ -79,6 +79,10 @@ serve(async (req) => {
 
     // 4. If the user is a student, create an entry in the students table
     if (role === 'Student') {
+      if (!registerNumber) {
+        await supabaseAdmin.auth.admin.deleteUser(userId);
+        throw new Error("Register number is required for student role.");
+      }
       const { error: studentError } = await supabaseAdmin
         .from('students')
         .insert({
@@ -88,7 +92,9 @@ serve(async (req) => {
           email,
           institution,
           department,
-          // academicYear, session, semester are not set at signup
+          academicYear: '', // These are set later via global filters, not at signup
+          session: '',
+          semester: '',
         });
       
       if (studentError) {
