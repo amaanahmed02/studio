@@ -75,14 +75,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setIsLoading(true);
       if (session?.user) {
         const userProfile = await fetchUserProfile(session.user, signal);
-        setUser(userProfile);
-        if (!userProfile && event !== 'SIGNED_OUT' && !signal.aborted) {
-           console.error("Profile not found after login/signup. The user might not have a profile record.");
+        if (!signal.aborted) {
+          setUser(userProfile);
+          if (!userProfile && event !== 'SIGNED_OUT') {
+             console.error("Profile not found after login/signup. The user might not have a profile record.");
+          }
         }
       } else {
-        setUser(null);
-        if (event === 'SIGNED_OUT') {
-            router.push('/login');
+        if (!signal.aborted) {
+          setUser(null);
+          if (event === 'SIGNED_OUT') {
+              router.push('/login');
+          }
         }
       }
       if (!signal.aborted) {
@@ -94,10 +98,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     (async () => {
         try {
             const { data: { session }, error } = await supabase.auth.getSession();
-            if (error) throw error;
-            if (session?.user) {
+            if (error && error.name !== 'AbortError') throw error;
+            if (session?.user && !signal.aborted) {
                 const userProfile = await fetchUserProfile(session.user, signal);
-                setUser(userProfile);
+                if (!signal.aborted) {
+                  setUser(userProfile);
+                }
             }
         } catch (error: any) {
             if (error.name !== 'AbortError') {
