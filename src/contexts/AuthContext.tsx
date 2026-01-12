@@ -82,7 +82,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [supabase, fetchUserProfile, router]);
 
-  const signup = useCallback(async (userData: SignupData) => {
+ const signup = useCallback(async (userData: SignupData) => {
     const { email, password, name, role, institution, department, registerNumber } = userData;
 
     if (!email || !password) {
@@ -92,10 +92,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: {
+       options: {
         data: {
           name: name,
-          user_role: role, // This is used by the get_my_role() function in SQL
+          role: role,
           institution: institution,
         }
       }
@@ -107,6 +107,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
+    // Manually insert profile data. This is crucial.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
@@ -119,10 +120,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (profileError) {
       console.error("Profile creation failed:", profileError.message);
       // Attempt to clean up the created user in auth.users if profile creation fails
-      await supabase.auth.admin.deleteUser(userId);
+      // This is an admin function and will fail on the client-side without the service_role key.
+      // For production, this cleanup should be a server-side function.
+      // await supabase.auth.admin.deleteUser(userId); 
       throw new Error("Failed to create your user profile after signup. Please try again.");
     }
 
+    // If the user is a student, create their record in the students table
     if (role === 'Student') {
         if (!registerNumber) {
             throw new Error("Register Number is required for student signup.");
@@ -133,26 +137,41 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             name: name,
             email: email,
             institution: institution,
+            // Add academic year context if available, otherwise default or leave null
+            academicYear: '2024-2025', // Example default, adjust as needed
+            session: 'Odd', // Example default
+            semester: '1', // Example default
         });
         if (studentError) {
+             console.error("Student record creation failed:", studentError.message);
+             // Similar to profile, cleanup would be ideal here
              throw new Error(studentError.message || "Failed to create student record.");
         }
     }
     
     toast({
         title: "Signup Successful",
-        description: "Please log in with your new credentials.",
+        description: "Please check your email to verify your account, then log in.",
     });
+
+    // The user needs to verify their email, so we send them to the login page
+    // with a message. After verification, they can log in.
     router.push('/login');
+
   }, [supabase, router, toast]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    // Let the onAuthStateChange listener handle the user state and redirection
-  }, [supabase]);
+    if (data.user) {
+        // Fetch profile immediately after successful login
+        const userProfile = await fetchUserProfile(data.user);
+        setUser(userProfile);
+        router.push('/dashboard');
+    }
+  }, [supabase, fetchUserProfile, router]);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
