@@ -246,18 +246,21 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchProject = useCallback(async () => {
+  const fetchProject = useCallback(async (signal: AbortSignal) => {
     if (!projectId) return;
     setLoading(true);
     const { data, error } = await supabase
       .from('projects')
       .select('*, activities(*)')
       .eq('id', projectId)
+      .abortSignal(signal)
       .single();
 
     if (error) {
-      console.error('Error fetching project:', error);
-      toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+      if (error.name !== 'AbortError') {
+        console.error('Error fetching project:', error);
+        toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+      }
       setProject(null);
     } else {
       setProject(data as Project);
@@ -266,7 +269,9 @@ export default function ProjectDetailPage() {
   }, [projectId, supabase, toast]);
 
   useEffect(() => {
-    fetchProject();
+    const controller = new AbortController();
+    fetchProject(controller.signal);
+    return () => controller.abort();
   }, [fetchProject]);
 
 
@@ -293,7 +298,8 @@ export default function ProjectDetailPage() {
         console.error(error);
     } else {
         toast({ title: "Success", description: "Activity added." });
-        fetchProject(); // Re-fetch project to get updated activities
+        const controller = new AbortController();
+        fetchProject(controller.signal); // Re-fetch project to get updated activities
     }
   };
   
@@ -307,7 +313,8 @@ export default function ProjectDetailPage() {
         toast({ title: "Error", description: "Failed to update activity.", variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Activity updated." });
-        fetchProject();
+        const controller = new AbortController();
+        fetchProject(controller.signal);
     }
     setActivityToEdit(null);
   };
@@ -325,7 +332,8 @@ export default function ProjectDetailPage() {
       } else {
           toast({title: "Success", description: "Activity weightages updated."});
       }
-      fetchProject();
+      const controller = new AbortController();
+      fetchProject(controller.signal);
   };
 
 
@@ -335,7 +343,8 @@ export default function ProjectDetailPage() {
         toast({ title: "Error", description: "Failed to remove activity.", variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Activity removed." });
-        fetchProject();
+        const controller = new AbortController();
+        fetchProject(controller.signal);
     }
     setActivityToRemove(null);
   };
@@ -356,7 +365,8 @@ export default function ProjectDetailPage() {
         toast({ title: "Error applying template", description: error.message, variant: "destructive"});
     } else {
         toast({ title: "Template Applied", description: `Activity "${template.name}" added.` });
-        fetchProject();
+        const controller = new AbortController();
+        fetchProject(controller.signal);
     }
   };
 

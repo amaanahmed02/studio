@@ -37,47 +37,56 @@ export default function StudentEvaluationPage() {
   const [status, setStatus] = useState<ActivityStatus['status']>('In Progress');
   const [loading, setLoading] = useState(true);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     
-    const activityPromise = supabase.from('activities').select('*').eq('id', activityId).single();
-    const studentPromise = supabase.from('students').select('*').eq('id', studentId).single();
-    const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).single();
-    const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).single();
+    const activityPromise = supabase.from('activities').select('*').eq('id', activityId).abortSignal(signal).single();
+    const studentPromise = supabase.from('students').select('*').eq('id', studentId).abortSignal(signal).single();
+    const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
+    const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
 
-    const [
-        { data: activityData, error: activityError },
-        { data: studentData, error: studentError },
-        { data: existingEval, error: evalError },
-        { data: existingStatus, error: statusError }
-    ] = await Promise.all([activityPromise, studentPromise, evaluationPromise, statusPromise]);
+    try {
+        const [
+            { data: activityData, error: activityError },
+            { data: studentData, error: studentError },
+            { data: existingEval, error: evalError },
+            { data: existingStatus, error: statusError }
+        ] = await Promise.all([activityPromise, studentPromise, evaluationPromise, statusPromise]);
 
-    if (activityError || studentError) {
-        toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
+        if (activityError || studentError) {
+            if (activityError?.name !== 'AbortError' && studentError?.name !== 'AbortError') {
+              toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
+            }
+            setLoading(false);
+            return;
+        }
+        
+        setActivity(activityData as Activity);
+        setStudent(studentData);
+
+        if (existingEval) {
+          setEvaluation(existingEval);
+        } else {
+          setEvaluation({
+            studentId,
+            activityId,
+            criteriaEvaluations: [],
+            overallComment: '',
+            totalScore: 0,
+          });
+        }
+
+        if (existingStatus) {
+            setStatus(existingStatus.status);
+        }
+        
         setLoading(false);
-        return;
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+            toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
+        }
+        setLoading(false);
     }
-    
-    setActivity(activityData as Activity);
-    setStudent(studentData);
-
-    if (existingEval) {
-      setEvaluation(existingEval);
-    } else {
-      setEvaluation({
-        studentId,
-        activityId,
-        criteriaEvaluations: [],
-        overallComment: '',
-        totalScore: 0,
-      });
-    }
-
-    if (existingStatus) {
-        setStatus(existingStatus.status);
-    }
-    
-    setLoading(false);
   }, [activityId, studentId, supabase, toast]);
   
   useEffect(() => {
@@ -87,7 +96,13 @@ export default function StudentEvaluationPage() {
   }, [role, router]);
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    const signal = controller.signal;
+    fetchData(signal);
+
+    return () => {
+      controller.abort();
+    };
   }, [fetchData]);
 
   const totalScore = useMemo(() => {
@@ -399,5 +414,3 @@ export default function StudentEvaluationPage() {
     </div>
   );
 }
-
-    

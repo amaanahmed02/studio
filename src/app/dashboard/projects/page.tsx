@@ -138,7 +138,7 @@ export default function ProjectsPage() {
   
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
-  const fetchProjects = useCallback(async () => {
+  const fetchProjects = useCallback(async (signal: AbortSignal) => {
     if (!filtersSet || !effectiveInstitution) {
         setProjects([]);
         return;
@@ -151,13 +151,16 @@ export default function ProjectsPage() {
         .eq('academicYear', academicYear)
         .eq('session', session)
         .eq('semester', semester)
-        .eq('institution', effectiveInstitution);
+        .eq('institution', effectiveInstitution)
+        .abortSignal(signal);
     
     const { data, error } = await query;
     
     if (error) {
-        console.error('Error fetching projects:', error);
-        toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
+        if (error.name !== 'AbortError') {
+          console.error('Error fetching projects:', error);
+          toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
+        }
         setProjects([]);
     } else {
         setProjects(data as Project[]);
@@ -167,7 +170,9 @@ export default function ProjectsPage() {
 
 
   useEffect(() => {
-    fetchProjects();
+    const controller = new AbortController();
+    fetchProjects(controller.signal);
+    return () => controller.abort();
   }, [fetchProjects]);
 
 
@@ -186,7 +191,8 @@ export default function ProjectsPage() {
         toast({ title: "Error", description: "Could not add project.", variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Project added successfully." });
-        fetchProjects(); // Refresh the list
+        const controller = new AbortController();
+        fetchProjects(controller.signal); // Refresh the list
     }
   };
   
@@ -196,7 +202,8 @@ export default function ProjectsPage() {
         toast({ title: "Error", description: "Failed to remove project.", variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Project removed successfully." });
-        fetchProjects(); // Refresh the list
+        const controller = new AbortController();
+        fetchProjects(controller.signal); // Refresh the list
     }
   };
 
@@ -318,5 +325,3 @@ export default function ProjectsPage() {
     </div>
   );
 }
-
-    

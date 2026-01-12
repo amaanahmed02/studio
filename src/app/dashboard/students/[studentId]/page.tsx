@@ -47,7 +47,7 @@ export default function StudentProfilePage() {
 
   const activityIdFromQuery = searchParams.get('activityId');
 
-  const fetchStudentAndEvaluations = useCallback(async () => {
+  const fetchStudentAndEvaluations = useCallback(async (signal: AbortSignal) => {
     if (!studentId) return;
     setLoading(true);
 
@@ -55,10 +55,13 @@ export default function StudentProfilePage() {
         .from('students')
         .select('*')
         .eq('id', studentId)
+        .abortSignal(signal)
         .single();
         
     if (studentError || !studentData) {
-        toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+        if (studentError?.name !== 'AbortError') {
+          toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+        }
         setStudent(null);
         setLoading(false);
         return;
@@ -70,11 +73,13 @@ export default function StudentProfilePage() {
         session: studentData.session,
         semester: studentData.semester,
         institution: studentData.institution
-    });
+    }).abortSignal(signal);
 
     let { data: projects, error: projectsError } = await relevantProjectsQuery;
     if (projectsError) {
-        toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
+        if (projectsError.name !== 'AbortError') {
+          toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
+        }
         setLoading(false);
         return;
     }
@@ -96,10 +101,13 @@ export default function StudentProfilePage() {
         .from('evaluations')
         .select('*')
         .eq('studentId', studentId)
-        .in('activityId', activityIds);
+        .in('activityId', activityIds)
+        .abortSignal(signal);
     
     if (evaluationsError) {
-        toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
+        if (evaluationsError.name !== 'AbortError') {
+            toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
+        }
         setLoading(false);
         return;
     }
@@ -155,7 +163,9 @@ export default function StudentProfilePage() {
   }, [studentId, activityIdFromQuery, supabase, toast]);
   
   useEffect(() => {
-    fetchStudentAndEvaluations();
+    const controller = new AbortController();
+    fetchStudentAndEvaluations(controller.signal);
+    return () => controller.abort();
   }, [fetchStudentAndEvaluations]);
   
 
@@ -361,5 +371,3 @@ export default function StudentProfilePage() {
     </div>
   );
 }
-
-    
