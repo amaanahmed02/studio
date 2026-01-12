@@ -42,7 +42,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (error) {
       // Don't console.error here if the code is PGRST116, which means "0 rows found"
-      if (error.code !== 'PGRST116') {
+      if (error.code !== 'PGRST116' && error.name !== 'AbortError') {
         console.error('Error fetching user profile:', error.message);
       }
       return null;
@@ -63,6 +63,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // Effect to listen for auth state changes
   useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setIsLoading(true);
       if (session?.user) {
@@ -93,16 +96,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       subscription.unsubscribe();
+      controller.abort();
     };
   }, [supabase, fetchUserProfile, router]);
 
  const signup = useCallback(async (userData: SignupData) => {
-    const { error } = await supabase.functions.invoke('create-user', {
+    const { data, error } = await supabase.functions.invoke('create-user', {
       body: userData,
     });
     
     if (error) {
-      throw new Error(`Signup failed: ${error.message}`);
+      // The 'data' object from a failed function invoke contains the actual error message
+      const errorMessage = data?.error || error.message;
+      throw new Error(errorMessage);
     }
 
     toast({
