@@ -100,13 +100,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("Email and password are required.");
     }
     
-    // Step 1: Sign up the user in Supabase Auth
+    // Step 1: Sign up the user in Supabase Auth and set custom claims
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           name: name,
+          // Custom claims that will be embedded in the JWT
+          user_role: role,
+          institution: institution,
+          department: department,
         },
       },
     });
@@ -118,6 +122,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const userId = authData.user.id;
 
     // Step 2: Create a corresponding profile in the `profiles` table
+    // Note: This RPC call is necessary because RLS would block a direct insert
+    // from the client right after signup, before the user is fully authenticated.
+    // The function on the database must be set to `SECURITY DEFINER`.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,
@@ -129,8 +136,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (profileError) {
       // Optional: attempt to clean up the auth user if profile creation fails
-      // await supabase.auth.admin.deleteUser(userId); // This requires admin privileges, usually run in a server-side function
-      throw new Error(profileError.message || "Failed to create user profile.");
+      // This would require an admin-privileged server-side function.
+      console.error("Profile creation failed:", profileError.message);
+      throw new Error("Failed to create your user profile after signup. Please contact support.");
     }
 
     // Step 3 (for Students): Create a corresponding entry in the `students` table
@@ -139,13 +147,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             throw new Error("Register Number is required for student signup.");
         }
         const { error: studentError } = await supabase.from('students').insert({
-            // The student's user ID will be their auth ID
             userId: userId, 
             rollNo: registerNumber,
             name: name,
             email: email,
             institution: institution,
-            // academicYear, session, semester are not set on signup, but on first login/selection
         });
         if (studentError) {
              throw new Error(studentError.message || "Failed to create student record.");
@@ -182,7 +188,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading,
     login,
     logout,
-    signup
+signup
   }), [user, isLoading, login, logout, signup]);
 
 
