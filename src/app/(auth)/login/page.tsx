@@ -21,31 +21,21 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const { toast } = useToast();
-  const router = useRouter();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-
-    if (!email || !password) {
-      toast({
-        title: "Login Error",
-        description: "Please enter both email and password.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     setIsLoading(true);
+
     try {
       await login(email, password); 
-      // The login function in AuthContext will handle redirection on success.
     } catch (error) {
       toast({
         title: "Login Failed",
-        description: (error as Error).message || "An unexpected error occurred. Please check your credentials.",
+        description: (error as Error).message || "An unexpected error occurred.",
         variant: "destructive",
       });
-      setIsLoading(false); // Only stop loading on error
+    } finally {
+        setIsLoading(false);
     }
   };
   

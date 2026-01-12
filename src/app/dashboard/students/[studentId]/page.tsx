@@ -1,11 +1,10 @@
 
 "use client";
 
-import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import type { Student, Activity, Project, Criteria, StudentEvaluation, SessionType } from '@/types';
-import { evaluationLevels } from '@/types';
+import type { Student } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ListChecks, FileDown, Loader2, Key } from 'lucide-react';
@@ -14,9 +13,6 @@ import dynamic from 'next/dynamic';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import html2canvas from 'html2canvas';
 
 const StackedCriteriaChart = dynamic(() => import('@/components/charts/StackedCriteriaChart'), {
   ssr: false,
@@ -28,66 +24,27 @@ const getInitials = (name: string) => {
   return name.split(' ').map(n => n[0]).join('').toUpperCase();
 };
 
-const MAX_SCORE_PER_CRITERIA = Math.max(...evaluationLevels.map(l => l.score));
-
 export default function StudentProfilePage() {
   const params = useParams();
-  const searchParams = useSearchParams();
   const studentId = params.studentId as string;
-  const { user, role } = useAuth();
+  const { role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
-  const chartRef = useRef<HTMLDivElement>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  
   const [student, setStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
   const [evaluatedActivitiesData, setEvaluatedActivitiesData] = useState<any[]>([]);
 
-  const activityIdFromQuery = searchParams.get('activityId');
-
-  const fetchStudentAndEvaluations = useCallback(async (signal: AbortSignal) => {
-    if (!studentId) return;
-    setLoading(true);
-    // Placeholder for data fetching
-    console.log("Fetching student profile and evaluations:", { studentId, activityIdFromQuery });
-    setStudent({ id: studentId, name: 'Sample Student', rollNo: 'S01', institution: '', academicYear: '', semester: '', session: '' });
-    setEvaluatedActivitiesData([]);
+  useEffect(() => {
     setLoading(false);
-
-  }, [studentId, activityIdFromQuery, toast]);
+  }, [studentId]);
   
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchStudentAndEvaluations(controller.signal);
-    return () => controller.abort();
-  }, [fetchStudentAndEvaluations]);
-  
-
-  useEffect(() => {
-    if (role === 'Student' && user?.id && student && student.userId && student.userId !== user.id) {
-      toast({
-        title: "Access Denied",
-        description: "You can only view your own performance report.",
-        variant: "destructive"
-      });
-      router.replace('/dashboard/my-progress');
-    }
-  }, [role, user, student, router, toast]);
-
-
   const handleExportPdf = async () => {
-    if (!student || evaluatedActivitiesData.length === 0) {
-      toast({
-        title: "Cannot Export PDF",
-        description: "No evaluation data is available for this student.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    setIsExporting(true);
-    toast({ title: 'Export Not Implemented', description: 'This functionality requires a backend.' });
-    setIsExporting(false);
+    toast({
+      title: "Cannot Export PDF",
+      description: "No data available. Please connect a backend.",
+      variant: "destructive",
+    });
   };
   
   if (loading) {
@@ -100,7 +57,7 @@ export default function StudentProfilePage() {
   }
 
   if (!student) {
-    return <div className="p-4 text-center">Student not found.</div>;
+    return <div className="p-4 text-center text-muted-foreground">Student data not found. Please connect a backend.</div>;
   }
   
   const activitiesForChart = evaluatedActivitiesData.filter(d => d.criteria.length > 0);
@@ -131,12 +88,12 @@ export default function StudentProfilePage() {
             <ListChecks className="mr-3 h-6 w-6 text-primary" />
             Detailed Performance Breakdown
           </CardTitle>
-          <CardDescription>{activityIdFromQuery ? `Showing performance for the selected activity.` : `A detailed breakdown of performance across all evaluated activities. Each bar is divided by criteria, showing achieved score within the maximum possible weightage.`}</CardDescription>
+          <CardDescription>A detailed breakdown of performance across all evaluated activities.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-8">
           {activitiesForChart.length > 0 ? (
             <>
-              <div ref={chartRef}>
+              <div>
                 <StackedCriteriaChart data={activitiesForChart} />
               </div>
               <Separator />
@@ -159,9 +116,9 @@ export default function StudentProfilePage() {
           )}
         </CardContent>
          <CardFooter className="flex justify-end border-t pt-6">
-            <Button onClick={handleExportPdf} disabled={isExporting}>
-                 {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
-                 {isExporting ? 'Exporting...' : 'Export as PDF'}
+            <Button onClick={handleExportPdf}>
+                 <FileDown className="mr-2 h-4 w-4" />
+                 Export as PDF
             </Button>
         </CardFooter>
       </Card>

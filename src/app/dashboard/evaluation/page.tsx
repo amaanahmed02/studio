@@ -4,8 +4,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { Activity, ActivityStatus, Student, Project, SessionType, Criteria, CriteriaEvaluation } from '@/types';
-import { evaluationLevels } from '@/types';
+import type { Activity, ActivityStatus, Student, Project, SessionType } from '@/types';
 import { ClipboardCheck, CheckCircle, Clock, Edit, UserCheck, Folder, Activity as ActivityIcon, FileDown, BarChart2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -18,13 +17,8 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import ProjectTotalScores from '@/components/charts/ProjectTotalScores';
 import { useToast } from '@/hooks/use-toast';
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import CriteriaPerformanceChart from '@/components/charts/CriteriaPerformanceChart';
-import html2canvas from 'html2canvas';
 
 type StatusFilter = ActivityStatus['status'] | 'All';
 
@@ -33,73 +27,19 @@ export default function EvaluationPage() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(searchParams.get('projectId'));
-  const [selectedActivityId, setSelectedActivityId] = useState<string | null>(searchParams.get('activityId'));
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   
-  const { user, role } = useAuth();
-  const { academicYear, session, semester, institution, filtersSet } = useFilters();
+  const { role } = useAuth();
+  const { filtersSet } = useFilters();
 
   const [studioProjects, setStudioProjects] = useState<Project[]>([]);
   const [studioStudents, setStudioStudents] = useState<Student[]>([]);
-  const [loadingProjects, setLoadingProjects] = useState(false);
-  const [loadingStudents, setLoadingStudents] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [studentStatuses, setStudentStatuses] = useState<ActivityStatus[]>([]);
-  
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   
-  const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
-
   const [activityDetail, setActivityDetail] = useState<{ activityId: string, activityName: string } | null>(null);
-
-  const fetchProjects = useCallback(async (signal: AbortSignal) => {
-    if (!filtersSet || !effectiveInstitution) {
-        setStudioProjects([]);
-        return;
-    };
-    setLoadingProjects(true);
-    // Placeholder for fetching projects
-    console.log("Fetching projects...");
-    setStudioProjects([]);
-    setLoadingProjects(false);
-    
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
-
-  const fetchStudents = useCallback(async (signal: AbortSignal) => {
-    if (!filtersSet || !effectiveInstitution) {
-        setStudioStudents([]);
-        return;
-    };
-    setLoadingStudents(true);
-    // Placeholder for fetching students
-    console.log("Fetching students...");
-    setStudioStudents([]);
-    setLoadingStudents(false);
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
-
-  const fetchStatuses = useCallback(async (signal: AbortSignal) => {
-    if (!selectedActivityId || selectedActivityId === 'project-total' || studioStudents.length === 0) {
-      setStudentStatuses([]);
-      return;
-    }
-    // Placeholder for fetching statuses
-    console.log("Fetching statuses for activity:", selectedActivityId);
-    setStudentStatuses([]);
-  }, [selectedActivityId, studioStudents, toast]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchProjects(controller.signal);
-    fetchStudents(controller.signal);
-    return () => controller.abort();
-  }, [fetchProjects, fetchStudents]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchStatuses(controller.signal);
-    return () => controller.abort();
-  }, [fetchStatuses]);
-
 
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
@@ -123,6 +63,7 @@ export default function EvaluationPage() {
     
     if (type === 'project') {
       currentParams.set('projectId', id);
+      // Default to showing the project total view
       currentParams.set('activityId', 'project-total'); 
       router.push(`/dashboard/evaluation?${currentParams.toString()}`);
     } else {
@@ -195,9 +136,9 @@ export default function EvaluationPage() {
                         <Label htmlFor="project-select" className="flex items-center text-sm font-medium">
                           <Folder className="mr-2 h-4 w-4" /> Select Project
                         </Label>
-                        <Select onValueChange={(id) => handleProjectOrActivitySelection('project', id)} value={selectedProjectId || ""} disabled={!filtersSet || loadingProjects}>
+                        <Select onValueChange={(id) => handleProjectOrActivitySelection('project', id)} value={selectedProjectId || ""} disabled={!filtersSet || loading}>
                           <SelectTrigger id="project-select" className="w-full bg-background">
-                            <SelectValue placeholder={loadingProjects ? "Loading projects..." : "Choose a project..."} />
+                            <SelectValue placeholder={loading ? "Loading projects..." : "Choose a project..."} />
                           </SelectTrigger>
                           <SelectContent>
                             {studioProjects.map(project => (
@@ -253,9 +194,9 @@ export default function EvaluationPage() {
                 </p>
               </div>
             ) : showProjectTotal ? (
-              <div className="text-center py-10 text-muted-foreground">Project Total View - Needs backend implementation.</div>
+              <div className="text-center py-10 text-muted-foreground">Project Total View not available. Please connect a backend.</div>
             ) : selectedActivity ? (
-              loadingStudents ? (
+              loading ? (
                 <div className="flex items-center justify-center py-10">
                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
                    <p className="ml-3">Loading students...</p>
@@ -268,12 +209,12 @@ export default function EvaluationPage() {
                       <p className="text-sm text-muted-foreground">Project: {selectedProject?.title}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm" onClick={() => handleExport('pdf')} disabled={isExporting}>
-                        {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <FileDown className="mr-2 h-4 w-4"/>}
+                      <Button variant="outline" size="sm" onClick={() => handleExport('pdf')}>
+                        <FileDown className="mr-2 h-4 w-4"/>
                         Export PDF
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => handleExport('excel')} disabled={isExporting}>
-                        {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <FileDown className="mr-2 h-4 w-4"/>}
+                      <Button variant="outline" size="sm" onClick={() => handleExport('excel')}>
+                        <FileDown className="mr-2 h-4 w-4"/>
                         Export Excel
                       </Button>
                     </div>
@@ -351,17 +292,15 @@ export default function EvaluationPage() {
           </CardContent>
         </Card>
         
-        {activityDetail && filtersSet && effectiveInstitution && (
+        {activityDetail && (
            <ActivityDetailDialog
               open={!!activityDetail}
               onOpenChange={() => setActivityDetail(null)}
               activityId={activityDetail.activityId}
               activityName={activityDetail.activityName}
-              studioFilters={{ academicYear, session: session as SessionType, semester, institution: effectiveInstitution }}
           />
         )}
       </div>
-      <div id="pdf-chart-container" className="fixed top-[-9999px] left-[-9999px] z-[-1]"></div>
     </>
   );
 }
@@ -371,30 +310,10 @@ interface ActivityDetailDialogProps {
     onOpenChange: (open: boolean) => void;
     activityId: string;
     activityName: string;
-    studioFilters: { academicYear: string; session: SessionType; semester: string; institution: string; };
 }
 
-function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, studioFilters }: ActivityDetailDialogProps) {
+function ActivityDetailDialog({ open, onOpenChange, activityId, activityName }: ActivityDetailDialogProps) {
     const [chartData, setChartData] = useState<any>(null);
-    const { toast } = useToast();
-
-    useEffect(() => {
-        if (!open) return;
-        
-        const controller = new AbortController();
-        const signal = controller.signal;
-
-        const fetchChartData = async () => {
-            // Placeholder for fetching data
-            console.log("Fetching chart data for activity:", activityId);
-            setChartData({ criteriaAverages: [], classAverage: 0 }); // Mock empty data
-        };
-        fetchChartData();
-
-        return () => {
-            controller.abort();
-        }
-    }, [open, activityId, activityName, studioFilters, toast]);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -403,9 +322,6 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
                     <DialogTitle>Class Performance: {activityName}</DialogTitle>
                     <DialogDescription>
                         This chart shows the average class performance for each evaluation criterion in this activity.
-                        {chartData && (
-                            <span className="font-bold text-primary ml-2">Class Average: {chartData.classAverage}%</span>
-                        )}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4">
@@ -413,7 +329,7 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
                         <CriteriaPerformanceChart data={chartData.criteriaAverages} />
                     ) : (
                         <div className="h-80 flex items-center justify-center text-muted-foreground">
-                           {chartData === null ? 'Loading chart data...' : 'No evaluation data available to display for this activity.'}
+                           No evaluation data available to display for this activity.
                         </div>
                     )}
                 </div>

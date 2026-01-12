@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import AppHeader from '@/components/layout/AppHeader';
-import AppSidebar from '@/components/layout/AppSidebar'; // For desktop
+import AppSidebar from '@/components/layout/AppSidebar';
 import { Loader2, ArrowLeft, LogOut, CircleUser, BarChart } from 'lucide-react';
 import { Toaster } from '@/components/ui/toaster';
 import {
@@ -27,10 +27,9 @@ import {
 import { cn } from '@/lib/utils';
 import { addHistoryItem } from '@/lib/history';
 import GlobalFilters from '@/components/layout/GlobalFilters';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { FilterProvider } from '@/contexts/FilterContext';
 import Image from 'next/image';
-import type { Student } from '@/types';
+import type { Student, UserRole } from '@/types';
 
 
 const facultyNavItems = [
@@ -66,7 +65,7 @@ const studentNavItems = [
   { title: 'My Progress', href: '/dashboard/my-progress', icon: BarChart, keywords: ['progress', 'report'] },
 ];
 
-const getPageTitle = (pathname: string, role: string | null, studentRecord: Student | null): string | null => {
+const getPageTitle = (pathname: string, role: UserRole | null, studentRecord: Student | null): string | null => {
   const parts = pathname.split('/').filter(Boolean);
 
   if (pathname === '/dashboard') return null;
@@ -79,7 +78,6 @@ const getPageTitle = (pathname: string, role: string | null, studentRecord: Stud
     return mainNavItem.title;
   }
   
-  // Student's own report page
   if (role === 'Student' && parts[1] === 'students' && studentRecord && parts[2] === studentRecord.id) {
     return "My Reports";
   }
@@ -108,7 +106,6 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
-  const isMobile = useIsMobile();
   const [studentRecord, setStudentRecord] = useState<Student | null>(null);
   
   useEffect(() => {
@@ -116,20 +113,6 @@ export default function DashboardLayout({
       router.replace('/login');
     }
   }, [user, isLoading, router]);
-
-  // This effect is a placeholder for fetching student-specific data
-  useEffect(() => {
-    const fetchStudentRecord = async () => {
-        if (role === 'Student' && user) {
-            // Placeholder: In a real app, you would fetch this from your database
-            // For now, we'll create a mock student record to allow navigation
-            console.log("Fetching student record for user:", user.id);
-            // setStudentRecord(data); 
-        }
-    };
-    fetchStudentRecord();
-  }, [role, user]);
-
 
   const getStudentNavItemHref = (baseHref: string) => {
     if (baseHref === '/dashboard/my-progress' && studentRecord) {
@@ -141,7 +124,7 @@ export default function DashboardLayout({
   const navItems = role === 'Student' ? studentNavItems : facultyNavItems;
 
   React.useEffect(() => {
-    if (pathname === '/dashboard' || !user) {
+    if (pathname === '/dashboard' || !user || !role) {
         return;
     }
       

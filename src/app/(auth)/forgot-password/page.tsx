@@ -24,22 +24,11 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
-  const router = useRouter();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email) {
-      toast({
-        title: 'Email Required',
-        description: 'Please enter your email address.',
-        variant: 'destructive',
-      });
-      return;
-    }
     setIsLoading(true);
     
-    // Placeholder for forgot password logic
-    console.log('Forgot password for:', email);
     toast({
         title: 'Functionality Not Implemented',
         description: 'Forgot password logic needs to be connected.',

@@ -417,29 +417,8 @@ export default function SignupPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-
-    const allFieldsFilled = name && email && password && confirmPassword && institution && department;
-    const studentFieldsFilled = role === 'Student' ? !!registerNumber : true;
-
-    if (!allFieldsFilled || !studentFieldsFilled) {
-      toast({
-        title: 'Signup Error',
-        description: 'Please fill out all required fields.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      toast({
-        title: 'Signup Error',
-        description: 'Passwords do not match.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    
     setIsLoading(true);
+    
     try {
       await signup({ 
           name, 
@@ -450,16 +429,14 @@ export default function SignupPage() {
           role,
           registerNumber: role === 'Student' ? registerNumber : undefined,
       });
-      // The signup function in AuthContext now handles redirection
     } catch (error) {
       toast({
         title: 'Signup Failed',
-        description:
-          (error as Error).message ||
-          'An unexpected error occurred. Please try again.',
+        description: (error as Error).message || 'An unexpected error occurred.',
         variant: 'destructive',
       });
-      setIsLoading(false);
+    } finally {
+        setIsLoading(false);
     }
   };
   

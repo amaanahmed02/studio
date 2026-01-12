@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -22,8 +22,6 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
-import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
 import { useFilters } from '@/contexts/FilterContext';
 
 const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStudent: (student: { name: string, rollNo: string }) => void, open: boolean, setOpen: (open: boolean) => void }) => {
@@ -132,68 +130,28 @@ export default function StudentListPage() {
   const [studentToEdit, setStudentToEdit] = useState<Student | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-  const { user, role } = useAuth();
-  const { academicYear, session, semester, institution, filtersSet } = useFilters();
+  const { role } = useAuth();
+  const { filtersSet } = useFilters();
   const router = useRouter();
-
-  const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
-  const fetchStudents = useCallback(async (signal: AbortSignal) => {
-    if (!filtersSet || !effectiveInstitution) {
-        setStudents([]);
-        return;
-    };
-    setLoading(true);
-    // Placeholder for fetching students
-    console.log("Fetching students for:", { academicYear, session, semester, effectiveInstitution });
-    setStudents([]); // Reset to empty for now
-    setLoading(false);
-    
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
-
-
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
       router.replace('/dashboard');
     }
   }, [role, router]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchStudents(controller.signal);
-    return () => controller.abort();
-  }, [fetchStudents]);
-
-  if (role !== 'Admin' && role !== 'Faculty') {
-    return <div className="p-4">Access Denied. You must be an Admin or Faculty to view this page.</div>;
-  }
-  if (!user) return null;
-
   const handleAddStudent = async (newStudentData: { name: string, rollNo: string }) => {
-    if (!filtersSet || !effectiveInstitution) {
-       toast({ title: "Filters Not Set", description: "Please ensure all filters are selected before adding a student.", variant: "destructive" });
-       return;
-    }
-    // Placeholder logic
-    toast({ title: "Success", description: "Student added (mock)." });
-    const controller = new AbortController();
-    fetchStudents(controller.signal);
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
   };
   
   const handleEditStudent = async (studentId: string, updatedData: { name: string, rollNo: string }) => {
-    // Placeholder logic
-    toast({ title: "Success", description: "Student updated (mock)." });
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
     setStudentToEdit(null);
-    const controller = new AbortController();
-    fetchStudents(controller.signal);
   };
 
   const handleRemoveStudent = async (studentId: string) => {
-    // Placeholder logic
-    toast({ title: "Success", description: "Student removed (mock)." });
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
     setStudentToRemove(null);
-    const controller = new AbortController();
-    fetchStudents(controller.signal);
   };
 
   const filteredStudents = useMemo(() => {
@@ -209,7 +167,6 @@ export default function StudentListPage() {
   };
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    // Placeholder logic
     toast({ title: "Not Implemented", description: "File import needs to be connected to a backend.", variant: "destructive" });
     if (event.target) {
       event.target.value = '';

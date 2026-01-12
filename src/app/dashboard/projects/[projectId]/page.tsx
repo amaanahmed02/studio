@@ -18,13 +18,12 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 interface AddActivityFormProps {
-  projectId: string;
   onAddActivity: (activity: Omit<Activity, 'id' | 'criteria' | 'templateName'>) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
 }
 
-const AddActivityForm: React.FC<AddActivityFormProps> = ({ projectId, onAddActivity, open, setOpen }) => {
+const AddActivityForm: React.FC<AddActivityFormProps> = ({ onAddActivity, open, setOpen }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [weightage, setWeightage] = useState<number | string>('');
@@ -41,7 +40,6 @@ const AddActivityForm: React.FC<AddActivityFormProps> = ({ projectId, onAddActiv
     setDescription('');
     setWeightage('');
     setOpen(false);
-    toast({ title: "Success", description: "Activity added successfully." });
   };
 
   return (
@@ -112,7 +110,7 @@ const EditActivityForm: React.FC<EditActivityFormProps> = ({ activity, project, 
       return;
     }
     onEditActivity(activity.id, { name, description, weightage: Number(weightage) });
-    setOpen(false); // Closes the dialog
+    setOpen(false);
   };
   
   const getWeightageHint = () => {
@@ -237,26 +235,15 @@ const ManageWeightagesDialog: React.FC<ManageWeightagesDialogProps> = ({ project
 export default function ProjectDetailPage() {
   const params = useParams();
   const projectId = params.projectId as string;
-  const { user, role } = useAuth();
+  const { role } = useAuth();
   const { toast } = useToast();
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchProject = useCallback(async (signal: AbortSignal) => {
-    if (!projectId) return;
-    setLoading(true);
-    // Placeholder for fetching project details
-    console.log("Fetching project:", projectId);
-    setProject({ id: projectId, title: "Sample Project", description: "This is a sample project description.", activities: [], allActivities: [], institution: '', academicYear: '', semester: '', session: '' });
-    setLoading(false);
-  }, [projectId, toast]);
-
   useEffect(() => {
-    const controller = new AbortController();
-    fetchProject(controller.signal);
-    return () => controller.abort();
-  }, [fetchProject]);
+    setLoading(false);
+  }, [projectId]);
 
 
   const [isAddActivityDialogOpen, setIsAddActivityDialogOpen] = useState(false);
@@ -270,41 +257,22 @@ export default function ProjectDetailPage() {
 
 
   const handleAddActivity = async (newActivityData: Omit<Activity, 'id' | 'criteria' | 'templateName'>) => {
-    if (!project) return;
-    // Placeholder logic
-    toast({ title: "Success", description: "Activity added (mock)." });
-    const controller = new AbortController();
-    fetchProject(controller.signal); // Re-fetch project to get updated activities
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
   };
   
   const handleEditActivity = async (activityId: string, updatedData: { name: string; description: string, weightage: number }) => {
-    // Placeholder logic
-    toast({ title: "Success", description: "Activity updated (mock)." });
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
     setActivityToEdit(null);
-    const controller = new AbortController();
-    fetchProject(controller.signal);
   };
 
   const handleUpdateAllWeightages = async (updatedActivities: Activity[]) => {
-      // Placeholder logic
-      toast({title: "Success", description: "Activity weightages updated (mock)."});
-      const controller = new AbortController();
-      fetchProject(controller.signal);
+      toast({title: "Not Implemented", description: "This requires a backend.", variant: "destructive"});
   };
-
 
   const handleRemoveActivity = async (activityId: string) => {
-    // Placeholder logic
-    toast({ title: "Success", description: "Activity removed (mock)." });
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
     setActivityToRemove(null);
-    const controller = new AbortController();
-    fetchProject(controller.signal);
   };
-
-  const studentActivityStatuses = useMemo(() => {
-    return project?.activities || [];
-  }, [project]);
-
 
   if (loading) {
     return (
@@ -318,7 +286,7 @@ export default function ProjectDetailPage() {
   if (!project) {
     return (
       <div className="text-center text-muted-foreground py-8">
-        <p>Project not found.</p>
+        <p>Project not found. Please connect a backend to load data.</p>
       </div>
     );
   }
@@ -364,9 +332,9 @@ export default function ProjectDetailPage() {
           )}
         </CardHeader>
         <CardContent>
-          {studentActivityStatuses.length > 0 ? (
+          {project.activities.length > 0 ? (
             <div className="space-y-4">
-              {studentActivityStatuses.map((activity, index) => (
+              {project.activities.map((activity, index) => (
                 <Card key={activity.id} className="hover:shadow-md transition-shadow">
                   <CardHeader>
                     <div className="flex justify-between items-start gap-4">
@@ -433,7 +401,7 @@ export default function ProjectDetailPage() {
         </CardContent>
       </Card>
 
-      {(role === 'Admin' || role === 'Faculty') && <AddActivityForm projectId={projectId} open={isAddActivityDialogOpen} setOpen={setIsAddActivityDialogOpen} onAddActivity={handleAddActivity} />}
+      {(role === 'Admin' || role === 'Faculty') && <AddActivityForm open={isAddActivityDialogOpen} setOpen={setIsAddActivityDialogOpen} onAddActivity={handleAddActivity} />}
       
       {(role === 'Admin' || role === 'Faculty') && activityToEdit && project && (
         <EditActivityForm

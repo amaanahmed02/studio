@@ -42,21 +42,9 @@ export default function ManageRubricPage() {
     if (role && role !== 'Admin' && role !== 'Faculty') {
       router.replace(`/dashboard/projects/${projectId}`);
     }
+    setLoading(false);
   }, [role, router, projectId]);
   
-  useEffect(() => {
-    const fetchActivityData = async () => {
-        if (!activityId || !projectId) return;
-        setLoading(true);
-        // Placeholder for fetching data
-        console.log("Fetching data for rubric:", { activityId, projectId });
-        setActivity({ id: activityId, name: "Sample Activity", description: "", weightage: 100, criteria: [] });
-        setProjectTitle("Sample Project");
-        setLoading(false);
-    };
-    fetchActivityData();
-  }, [projectId, activityId, toast]);
-
   const handleOpenAddForm = () => {
     setCriterionToEdit(null);
     setIsAddOrEditFormOpen(true);
@@ -73,18 +61,16 @@ export default function ManageRubricPage() {
     if (criterionToEdit) { // It's an update
       const updatedCriteria = activity.criteria.map(c => c.id === criterionData.id ? criterionData : c);
       setActivity(prev => prev ? { ...prev, criteria: updatedCriteria } : null);
-      toast({ title: "Success", description: "Criterion updated. Save changes to finalize." });
     } else { // It's a new criterion
       setActivity(prev => prev ? { ...prev, criteria: [...prev.criteria, criterionData] } : null);
-      toast({ title: "Success", description: "New criterion added. Save changes to finalize." });
     }
+     toast({ title: "Criterion updated locally", description: "Save changes to persist to the backend." });
   };
   
   const handleRemoveCriteria = (criteriaId: string) => {
     if (!activity) return;
     setActivity(prev => prev ? { ...prev, criteria: prev.criteria.filter(c => c.id !== criteriaId) } : null);
     setCriteriaToRemove(null);
-    toast({ title: "Success", description: "Criterion removed." });
   };
   
   const handleSaveChanges = async () => {
@@ -96,10 +82,7 @@ export default function ManageRubricPage() {
       return;
     }
     
-    // Placeholder for saving changes
-    console.log("Saving rubric changes (mock):", activity.criteria);
-    toast({ title: "Changes Saved (Mock)", description: "Rubric updated successfully." });
-    router.push(`/dashboard/projects/${projectId}`);
+    toast({ title: "Not Implemented", description: "Saving rubrics requires a backend.", variant: "destructive" });
   };
 
   if (loading) {
@@ -112,7 +95,7 @@ export default function ManageRubricPage() {
   }
 
   if (!activity) {
-    return <div className="p-4 text-center">Activity not found or loading...</div>;
+    return <div className="p-4 text-center text-muted-foreground">Activity data not available. Please connect a backend.</div>;
   }
 
   return (

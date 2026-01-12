@@ -34,59 +34,17 @@ export default function StudentEvaluationPage() {
   const [status, setStatus] = useState<ActivityStatus['status']>('In Progress');
   const [loading, setLoading] = useState(true);
 
-  const fetchData = useCallback(async (signal: AbortSignal) => {
-    setLoading(true);
-    
-    try {
-        // Placeholder for fetching data
-        console.log("Fetching evaluation data for:", { activityId, studentId });
-        toast({ title: 'Data Fetching Not Implemented', description: 'This page needs to be connected to a backend.', variant: 'destructive'});
-        
-    } catch (error: any) {
-        if (error.name !== 'AbortError') {
-            console.error("Fetch data error:", error);
-            toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
-        }
-    } finally {
-      if (!signal.aborted) {
-        setLoading(false);
-      }
-    }
-  }, [activityId, studentId, toast]);
-  
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
       router.replace('/dashboard');
+      return;
     }
-  }, [role, router]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const signal = controller.signal;
-    // Mock data to prevent crash, since backend is removed
-    setActivity({
-        id: '1', name: 'Sample Activity', description: '', weightage: 100, criteria: [{
-            id: 'c1', text: 'Sample Criterion', weightage: 100, levelDescriptions: {}
-        }]
-    });
-    setStudent({
-        id: '1', name: 'Sample Student', rollNo: 'S01', institution: '', academicYear: '', session: '', semester: ''
-    })
     setLoading(false);
-    // fetchData(signal); // Commented out as it depends on backend
-
-    return () => {
-      controller.abort();
-    };
-  }, [fetchData]);
+  }, [role, router]);
 
   const totalScore = useMemo(() => {
     if (!activity || !evaluation.criteriaEvaluations) return 0;
     
-    if (evaluation.criteriaEvaluations.length < activity.criteria.length) {
-        return 0;
-    }
-
     const calculatedScore = activity.criteria.reduce((total, criterion) => {
         const critEval = evaluation.criteriaEvaluations?.find(ce => ce.criteriaId === criterion.id);
         if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
@@ -117,7 +75,7 @@ export default function StudentEvaluationPage() {
   }
 
   if (!activity || !student) {
-    return <div className="p-4">Evaluation data could not be loaded. Please connect to a backend.</div>;
+    return <div className="p-4 text-center text-muted-foreground">Evaluation data not available. Please connect a backend to load data.</div>;
   }
   
   const handleEvaluationChange = (criteriaId: string, levelId: EvaluationLevelId) => {
@@ -143,90 +101,22 @@ export default function StudentEvaluationPage() {
   };
 
   const handleSave = async () => {
-    if (!evaluation.criteriaEvaluations || evaluation.criteriaEvaluations.length !== activity.criteria.length) {
-        toast({
-            title: "Incomplete Evaluation",
-            description: "Please evaluate all criteria before saving.",
-            variant: "destructive"
-        });
-        return;
-    }
-    
-    console.log("Saving evaluation (placeholder):", { evaluation, status });
     toast({
-        title: "Evaluation Saved (Mock)",
-        description: `Evaluation for ${student.name} has been saved successfully.`
+        title: "Not Implemented",
+        description: "Saving evaluations requires a backend connection.",
+        variant: "destructive"
     });
-    
-    router.push(`/dashboard/evaluation?activityId=${activityId}`);
   };
 
   const handleExportPdf = () => {
-    if (!activity || !student || !evaluation) {
-      toast({ title: "Error", description: "Data not loaded, cannot export PDF.", variant: "destructive" });
-      return;
-    }
-
-    const doc = new jsPDF();
-    
-    doc.setFontSize(18);
-    doc.text("Student Evaluation Report", 14, 22);
-    doc.setFontSize(11);
-    doc.setTextColor(100);
-
-    doc.text(`Student: ${student.name}`, 14, 32);
-    doc.text(`Register No: ${student.rollNo}`, 14, 38);
-    doc.text(`Activity: ${activity.name}`, 14, 44);
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Total Score: ${evaluation.totalScore?.toFixed(2) ?? 'N/A'}%`, 14, 54);
-    doc.setFont('helvetica', 'normal');
-
-    const tableColumn = ["Criterion", "Selected Level", "Score Contribution"];
-    const tableRows: (string | number)[][] = [];
-
-    activity.criteria.forEach(criterion => {
-        const critEval = evaluation.criteriaEvaluations?.find(ce => ce.criteriaId === criterion.id);
-        const evalLevel = critEval ? evaluationLevels.find(l => l.id === critEval.evaluationLevelId) : null;
-        
-        let achievedScore = "Not evaluated";
-        if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
-            const weightedScore = (critEval.score / MAX_SCORE_PER_CRITERIA) * criterion.weightage;
-            achievedScore = `${weightedScore.toFixed(2)} / ${criterion.weightage}%`;
-        }
-
-        tableRows.push([
-            criterion.text,
-            evalLevel ? evalLevel.name : "N/A",
-            achievedScore
-        ]);
-    });
-
-    autoTable(doc, {
-        head: [tableColumn],
-        body: tableRows,
-        startY: 60,
-    });
-    
-    const finalY = (doc as any).lastAutoTable.finalY || 10;
-    
-    if (evaluation.overallComment) {
-      doc.setFontSize(12);
-      doc.text("Overall Comments:", 14, finalY + 15);
-      doc.setFontSize(10);
-      const splitComments = doc.splitTextToSize(evaluation.overallComment, 180);
-      doc.text(splitComments, 14, finalY + 22);
-    }
-
-    doc.save(`Evaluation_${student.name.replace(/\s+/g, '_')}_${activity.name.replace(/\s+/g, '_')}.pdf`);
-    
     toast({
-        title: "PDF Exported",
-        description: `Report for ${student.name} has been downloaded.`,
+        title: "Not Implemented",
+        description: "Exporting requires a backend connection.",
+        variant: "destructive"
     });
   };
   
-  const allCriteriaSelected = activity.criteria.length === evaluation.criteriaEvaluations?.length;
+  const allCriteriaSelected = activity.criteria.length === (evaluation.criteriaEvaluations?.length || 0);
 
   return (
     <div className="space-y-6">

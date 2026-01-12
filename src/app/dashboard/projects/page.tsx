@@ -1,6 +1,6 @@
 
 "use client";
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardFooter, CardTitle } from '@/components/ui/card';
@@ -125,8 +125,8 @@ const RemoveProjectDialog = ({ open, setOpen, projects, onRemoveProject }: {
 
 
 export default function ProjectsPage() {
-  const { user, role } = useAuth();
-  const { academicYear, session, semester, institution, filtersSet } = useFilters();
+  const { role } = useAuth();
+  const { filtersSet } = useFilters();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -134,43 +134,12 @@ export default function ProjectsPage() {
   const [isRemoveProjectDialogOpen, setIsRemoveProjectDialogOpen] = useState(false);
   const { toast } = useToast();
   
-  const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
-  
-  const fetchProjects = useCallback(async (signal: AbortSignal) => {
-    if (!filtersSet || !effectiveInstitution) {
-        setProjects([]);
-        return;
-    };
-
-    setLoading(true);
-    // Placeholder for fetching projects
-    console.log("Fetching projects for:", { academicYear, session, semester, effectiveInstitution });
-    setProjects([]);
-    setLoading(false);
-    
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, toast]);
-
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchProjects(controller.signal);
-    return () => controller.abort();
-  }, [fetchProjects]);
-
-
   const handleAddProject = async (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
-    if (!filtersSet || !effectiveInstitution) return;
-    console.log("Adding project:", newProjectData);
-    toast({ title: "Success", description: "Project added (mock)." });
-    const controller = new AbortController();
-    fetchProjects(controller.signal); // Refresh the list
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
   };
   
   const handleRemoveProject = async (projectId: string) => {
-    console.log("Removing project:", projectId);
-    toast({ title: "Success", description: "Project removed (mock)." });
-    const controller = new AbortController();
-    fetchProjects(controller.signal); // Refresh the list
+    toast({ title: "Not Implemented", description: "This requires a backend.", variant: "destructive" });
   };
 
   const displayedProjects = useMemo(() => {
