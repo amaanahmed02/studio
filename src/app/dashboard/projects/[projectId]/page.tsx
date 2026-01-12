@@ -17,7 +17,6 @@ import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
-import { predefinedActivityTemplates } from '@/data/mock';
 
 interface AddActivityFormProps {
   projectId: string;
@@ -358,35 +357,8 @@ export default function ProjectDetailPage() {
     setActivityToRemove(null);
   };
 
-  const handleUseTemplate = async (template: typeof predefinedActivityTemplates[number]) => {
-     if (!project) return;
-     
-    const { error } = await supabase.from('activities').insert([{
-        project_id: project.id,
-        name: template.name,
-        description: template.description,
-        templateName: template.name,
-        weightage: template.weightage || 0,
-        criteria: template.criteria ? template.criteria.map((c, i) => ({ ...c, id: `c-${Date.now()}-${i}`, levelDescriptions: c.levelDescriptions || {} })) : [],
-    }]);
-
-    if (error) {
-        toast({ title: "Error applying template", description: error.message, variant: "destructive"});
-    } else {
-        toast({ title: "Template Applied", description: `Activity "${template.name}" added.` });
-        const controller = new AbortController();
-        fetchProject(controller.signal);
-    }
-  };
-
   const studentActivityStatuses = useMemo(() => {
     return project?.activities || [];
-  }, [project]);
-
-
-  const usedTemplateNames = useMemo(() => {
-    if (!project) return new Set<string>();
-    return new Set(project.activities.map(a => a.templateName).filter((name): name is string => !!name));
   }, [project]);
 
 
@@ -448,25 +420,6 @@ export default function ProjectDetailPage() {
           )}
         </CardHeader>
         <CardContent>
-          {(role === 'Admin' || role === 'Faculty') && (
-            <Card className="mb-6 p-4 bg-muted/30 border border-dashed">
-              <h3 className="text-sm font-medium mb-2">Use Activity Template</h3>
-              <p className="text-xs text-muted-foreground mb-3">Click a template to add it as a new activity with a pre-defined rubric.</p>
-              <div className="flex flex-wrap gap-2">
-                {predefinedActivityTemplates
-                    .filter(template => !usedTemplateNames.has(template.name))
-                    .map(template => (
-                    <Button key={template.name} variant="outline" size="sm" onClick={() => handleUseTemplate(template)}>
-                       {template.name}
-                    </Button>
-                ))}
-                {predefinedActivityTemplates.filter(template => !usedTemplateNames.has(template.name)).length === 0 && (
-                    <p className="text-xs text-muted-foreground italic">All available templates have been used for this project.</p>
-                )}
-              </div>
-            </Card>
-          )}
-
           {studentActivityStatuses.length > 0 ? (
             <div className="space-y-4">
               {studentActivityStatuses.map((activity, index) => (
@@ -529,7 +482,7 @@ export default function ProjectDetailPage() {
           ) : (
             <div className="text-center text-muted-foreground py-8 rounded-lg border-2 border-dashed border-muted">
               <p>
-                {role === 'Admin' || role === 'Faculty' ? 'No activities added to this project yet. Click "Add Activity" or use a template to begin.' : 'No activities available for this project yet.'}
+                {role === 'Admin' || role === 'Faculty' ? 'No activities added to this project yet. Click "Add Activity" to begin.' : 'No activities available for this project yet.'}
               </p>
             </div>
           )}
