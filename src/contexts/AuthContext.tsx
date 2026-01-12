@@ -111,7 +111,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+        // We only process the user when they are signed in or the session is refreshed.
+        // The SIGNED_IN event on signup is now handled by the signup function itself.
+        if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
             await processUser(session?.user ?? null);
             if(session?.user && (window.location.pathname === '/login' || window.location.pathname === '/signup')) router.push('/dashboard');
         }
