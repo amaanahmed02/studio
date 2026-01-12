@@ -42,22 +42,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (error && error.code !== 'PGRST116') { // PGRST116: single() found no rows
       console.error('Error fetching user profile:', error);
+      toast({
+          title: "Error fetching profile",
+          description: "Could not retrieve your user profile. Please try again.",
+          variant: "destructive",
+      });
       return null;
     }
     
-    // Combine Supabase auth data with profile data
-    return profile ? {
-      id: supabaseUser.id,
-      email: supabaseUser.email || null,
-      name: profile.name || supabaseUser.email,
-      role: profile.role,
-      institution: profile.institution,
-      department: profile.department,
-      academicYear: profile.academicYear,
-      session: profile.session,
-      semester: profile.semester,
-    } : null;
-  }, [supabase]);
+    // If a profile exists, return the combined user object
+    if (profile) {
+      return {
+        id: supabaseUser.id,
+        email: supabaseUser.email || null,
+        name: profile.name || supabaseUser.email,
+        role: profile.role,
+        institution: profile.institution,
+        department: profile.department,
+        academicYear: profile.academicYear,
+        session: profile.session,
+        semester: profile.semester,
+      };
+    }
+
+    // If no profile exists yet (e.g., just after signup, before RLS allows read),
+    // return a basic user object from the auth data.
+    return {
+        id: supabaseUser.id,
+        email: supabaseUser.email || null,
+        name: supabaseUser.user_metadata?.name || supabaseUser.email,
+        role: 'Student', // A sensible default, will be updated on next load
+    };
+  }, [supabase, toast]);
 
   // Effect to listen for auth state changes
   useEffect(() => {
@@ -126,8 +142,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             throw new Error("Register Number is required for student signup.");
         }
         const { error: studentError } = await supabase.from('students').insert({
-            // Assuming `students` table has these columns
-            id: userId, // Using the auth user ID as the primary key for simplicity
+            // The student's user ID will be their auth ID
+            userId: userId, 
             rollNo: registerNumber,
             name: name,
             email: email,
