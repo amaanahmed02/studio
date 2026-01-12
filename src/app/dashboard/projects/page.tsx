@@ -1,12 +1,11 @@
 
 "use client";
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardFooter, CardTitle } from '@/components/ui/card';
-import { FolderKanban, PlusCircle, Search, Eye, Trash2 } from 'lucide-react';
+import { FolderKanban, PlusCircle, Search, Eye, Trash2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { getMockProjects, addMockProject, removeMockProject } from '@/data/mock';
 import type { Project } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -24,6 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import Image from 'next/image';
 import { useFilters } from '@/contexts/FilterContext';
+import { createClient } from '@/lib/supabase/client';
 
 const AddProjectForm = ({ onAddProject, open, setOpen }: { onAddProject: (project: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [title, setTitle] = useState('');
@@ -40,7 +40,6 @@ const AddProjectForm = ({ onAddProject, open, setOpen }: { onAddProject: (projec
     setTitle('');
     setDescription('');
     setOpen(false);
-    toast({ title: "Success", description: "Project added successfully." });
   };
 
   return (
@@ -130,38 +129,75 @@ export default function ProjectsPage() {
   const { user, role } = useAuth();
   const { academicYear, session, semester, institution, filtersSet } = useFilters();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddProjectDialogOpen, setIsAddProjectDialogOpen] = useState(false);
   const [isRemoveProjectDialogOpen, setIsRemoveProjectDialogOpen] = useState(false);
   const { toast } = useToast();
+  const supabase = createClient();
   
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
+  
+  const fetchProjects = useCallback(async () => {
+    if (!filtersSet || !effectiveInstitution) {
+        setProjects([]);
+        return;
+    };
+
+    setLoading(true);
+    let query = supabase
+        .from('projects')
+        .select('*, activities(*)')
+        .eq('academicYear', academicYear)
+        .eq('session', session)
+        .eq('semester', semester)
+        .eq('institution', effectiveInstitution);
+    
+    const { data, error } = await query;
+    
+    if (error) {
+        console.error('Error fetching projects:', error);
+        toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
+        setProjects([]);
+    } else {
+        setProjects(data as Project[]);
+    }
+    setLoading(false);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+
 
   useEffect(() => {
-    if (filtersSet && effectiveInstitution && role) {
-        setProjects(getMockProjects({ 
-            academicYear, 
-            session, 
-            semester, 
-            institution: effectiveInstitution 
-        }, role));
+    fetchProjects();
+  }, [fetchProjects]);
+
+
+  const handleAddProject = async (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
+    if (!filtersSet || !effectiveInstitution) return;
+    
+    const { data, error } = await supabase.from('projects').insert([{
+        ...newProjectData,
+        academicYear,
+        session,
+        semester,
+        institution: effectiveInstitution,
+    }]).select();
+
+    if (error) {
+        toast({ title: "Error", description: "Could not add project.", variant: "destructive" });
     } else {
-        setProjects([]);
+        toast({ title: "Success", description: "Project added successfully." });
+        fetchProjects(); // Refresh the list
     }
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet, role]);
-
-
-  const handleAddProject = (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
-    if (!filtersSet || !effectiveInstitution || !role) return;
-    addMockProject(newProjectData, { academicYear, session, semester, institution: effectiveInstitution });
-    setProjects(getMockProjects({ academicYear, session, semester, institution: effectiveInstitution }, role));
   };
   
-  const handleRemoveProject = (projectId: string) => {
-     if (!filtersSet || !effectiveInstitution || !role) return;
-    removeMockProject(projectId);
-    setProjects(getMockProjects({ academicYear, session, semester, institution: effectiveInstitution }, role));
-    toast({ title: "Success", description: "Project removed successfully." });
+  const handleRemoveProject = async (projectId: string) => {
+    const { error } = await supabase.from('projects').delete().eq('id', projectId);
+    if(error){
+        toast({ title: "Error", description: "Failed to remove project.", variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Project removed successfully." });
+        fetchProjects(); // Refresh the list
+    }
   };
 
   const displayedProjects = useMemo(() => {
@@ -228,6 +264,11 @@ export default function ProjectsPage() {
                   Please select an academic year, session, and semester to view or add projects.
                 </p>
               </div>
+          ) : loading ? (
+             <div className="flex items-center justify-center py-10">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <p className="ml-3">Loading projects...</p>
+             </div>
           ) : displayedProjects.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {displayedProjects.map((project) => (

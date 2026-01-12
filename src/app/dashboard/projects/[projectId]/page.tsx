@@ -2,9 +2,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getProjectById, updateProjectActivity, getStudentActivityStatus, getActivityById, predefinedActivityTemplates, getStudentByUserId, getStudentById } from '@/data/mock';
 import type { Project, Activity, Criteria } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,6 +16,8 @@ import { PlusCircle, Trash2, Edit3, Eye, BookOpen, Loader2, CheckCircle, Clock, 
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { createClient } from '@/lib/supabase/client';
+import { predefinedActivityTemplates, getStudentActivityStatus } from '@/data/mock';
 
 interface AddActivityFormProps {
   projectId: string;
@@ -240,13 +241,35 @@ export default function ProjectDetailPage() {
   const projectId = params.projectId as string;
   const { user, role } = useAuth();
   const { toast } = useToast();
+  const supabase = createClient();
 
   const [project, setProject] = useState<Project | null>(null);
-  
+  const [loading, setLoading] = useState(true);
+
+  const fetchProject = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('projects')
+      .select('*, activities:activities(*)')
+      .eq('id', projectId)
+      .single();
+
+    if (error) {
+      console.error('Error fetching project:', error);
+      toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+      setProject(null);
+    } else {
+      // Supabase returns related records as an array. We need to handle this.
+      // The `activities` are already part of the `data` object.
+      setProject(data as Project);
+    }
+    setLoading(false);
+  }, [projectId, supabase, toast]);
+
   useEffect(() => {
-    const foundProject = getProjectById(projectId);
-    setProject(foundProject ? JSON.parse(JSON.stringify(foundProject)) : null);
-  }, [projectId]);
+    fetchProject();
+  }, [fetchProject]);
 
 
   const [isAddActivityDialogOpen, setIsAddActivityDialogOpen] = useState(false);
@@ -259,90 +282,103 @@ export default function ProjectDetailPage() {
   }, [project]);
 
 
-  const handleAddActivity = (newActivityData: Omit<Activity, 'id' | 'criteria' | 'templateName'>) => {
+  const handleAddActivity = async (newActivityData: Omit<Activity, 'id' | 'criteria' | 'templateName'>) => {
     if (!project) return;
-    const newActivity: Activity = {
-      id: `a${Date.now()}`,
-      ...newActivityData,
-      criteria: [],
-    };
-    
-    updateProjectActivity(projectId, newActivity, 'add');
-    setProject(JSON.parse(JSON.stringify(getProjectById(projectId))));
+    const { data, error } = await supabase.from('activities').insert([{
+        ...newActivityData,
+        project_id: project.id,
+        criteria: []
+    }]).select();
+
+    if (error) {
+        toast({ title: "Error", description: "Could not add activity.", variant: "destructive" });
+        console.error(error);
+    } else {
+        toast({ title: "Success", description: "Activity added." });
+        fetchProject(); // Re-fetch project to get updated activities
+    }
   };
   
-  const handleEditActivity = (activityId: string, updatedData: { name: string; description: string, weightage: number }) => {
-    if (!project) return;
-    const activityToUpdate = project.activities.find(a => a.id === activityId);
-    if (!activityToUpdate) return;
+  const handleEditActivity = async (activityId: string, updatedData: { name: string; description: string, weightage: number }) => {
+    const { error } = await supabase
+        .from('activities')
+        .update(updatedData)
+        .eq('id', activityId);
     
-    const updatedActivity = { ...activityToUpdate, ...updatedData };
-    
-    updateProjectActivity(projectId, updatedActivity, 'update');
-    setProject(JSON.parse(JSON.stringify(getProjectById(projectId))));
-    toast({ title: "Success", description: "Activity updated successfully." });
+    if (error) {
+        toast({ title: "Error", description: "Failed to update activity.", variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Activity updated." });
+        fetchProject();
+    }
     setActivityToEdit(null);
   };
 
-  const handleUpdateAllWeightages = useCallback((updatedActivities: Activity[]) => {
-      if (!project) return;
-      updatedActivities.forEach(activity => {
-          updateProjectActivity(project.id, activity, 'update');
-      });
-      setProject(JSON.parse(JSON.stringify(getProjectById(project.id))));
-      toast({title: "Success", description: "Activity weightages updated."});
-  }, [project]);
+  const handleUpdateAllWeightages = async (updatedActivities: Activity[]) => {
+      const updates = updatedActivities.map(act => 
+        supabase.from('activities').update({ weightage: act.weightage }).eq('id', act.id)
+      );
 
+      const results = await Promise.all(updates);
+      const hasError = results.some(res => res.error);
 
-  const handleRemoveActivity = (activityId: string) => {
-    if (!project) return;
-    const activityToRemove = project.activities.find(a => a.id === activityId);
-    if (!activityToRemove) return;
-
-    updateProjectActivity(projectId, activityToRemove, 'remove');
-    setProject(JSON.parse(JSON.stringify(getProjectById(projectId))));
-    setActivityToRemove(null);
-    toast({ title: "Success", description: "Activity removed." });
+      if (hasError) {
+          toast({title: "Error", description: "Some weightages failed to update.", variant: "destructive"});
+      } else {
+          toast({title: "Success", description: "Activity weightages updated."});
+      }
+      fetchProject();
   };
 
-  const handleUseTemplate = (template: typeof predefinedActivityTemplates[number]) => {
+
+  const handleRemoveActivity = async (activityId: string) => {
+    const { error } = await supabase.from('activities').delete().eq('id', activityId);
+    if(error) {
+        toast({ title: "Error", description: "Failed to remove activity.", variant: "destructive" });
+    } else {
+        toast({ title: "Success", description: "Activity removed." });
+        fetchProject();
+    }
+    setActivityToRemove(null);
+  };
+
+  const handleUseTemplate = async (template: typeof predefinedActivityTemplates[number]) => {
      if (!project) return;
      
-     const activityId = `${projectId}-activity-${template.name.replace(/\s+/g, '-')}`;
-     const existingActivity = project.allActivities.find(a => a.id === activityId);
+    const { error } = await supabase.from('activities').insert([{
+        project_id: project.id,
+        name: template.name,
+        description: template.description,
+        templateName: template.name,
+        weightage: template.weightage || 0,
+        criteria: template.criteria ? template.criteria.map((c, i) => ({ ...c, id: `c-${Date.now()}-${i}`, levelDescriptions: c.levelDescriptions || {} })) : [],
+    }]);
 
-     if(existingActivity) {
-        updateProjectActivity(projectId, existingActivity, 'restore');
-     } else {
-        const newActivity: Activity = {
-            id: activityId,
-            name: template.name,
-            description: template.description,
-            templateName: template.name,
-            weightage: template.weightage || 0,
-            criteria: template.criteria ? template.criteria.map((c, i) => ({ ...c, id: `c-${Date.now()}-${i}`, levelDescriptions: c.levelDescriptions || {} })) : [],
-        };
-        updateProjectActivity(projectId, newActivity, 'add');
-     }
-    
-    setProject(JSON.parse(JSON.stringify(getProjectById(projectId))));
-    toast({ title: "Template Applied", description: `Activity "${template.name}" added.` });
+    if (error) {
+        toast({ title: "Error applying template", description: error.message, variant: "destructive"});
+    } else {
+        toast({ title: "Template Applied", description: `Activity "${template.name}" added.` });
+        fetchProject();
+    }
   };
 
+  // Student-specific logic will need to be adapted once student evaluations are in Supabase.
+  // For now, it will use the mock function.
   const studentActivityStatuses = useMemo(() => {
     if (!project || role !== 'Student' || !user) {
         return project?.activities || [];
     }
-    const studentRecord = getStudentByUserId(user.id);
-    if (!studentRecord) {
-        return project.activities;
-    }
+    // const studentRecord = getStudentByUserId(user.id);
+    // if (!studentRecord) {
+    //     return project.activities;
+    // }
+    // This part will need to fetch statuses from Supabase.
+    // For now, it's illustrative.
     return project.activities.map(activity => {
-        // Always get the fresh status directly from the source on every render
-        const statusInfo = getStudentActivityStatus(studentRecord.id, activity.id);
+        // const statusInfo = getStudentActivityStatus(studentRecord.id, activity.id);
         return {
             ...activity,
-            studentStatus: statusInfo.status, 
+            studentStatus: "Pending", // Placeholder
         };
     });
   }, [project, role, user]);
@@ -354,7 +390,7 @@ export default function ProjectDetailPage() {
   }, [project]);
 
 
-  if (!project) {
+  if (loading) {
     return (
       <div className="flex min-h-[calc(100vh-theme(spacing.32))] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -363,8 +399,13 @@ export default function ProjectDetailPage() {
     );
   }
 
-  // Find the student record for the logged-in user if they are a student
-  const student = role === 'Student' && user ? getStudentByUserId(user.id) : null;
+  if (!project) {
+    return (
+      <div className="text-center text-muted-foreground py-8">
+        <p>Project not found.</p>
+      </div>
+    );
+  }
 
 
   return (
@@ -452,9 +493,9 @@ export default function ProjectDetailPage() {
                               {(activity as any).studentStatus}
                             </Badge>
                           )}
-                          {role === 'Student' && student && (
+                          {role === 'Student' && (
                             <Button variant="outline" size="sm" asChild>
-                              <Link href={`/dashboard/students/${student.id}?activityId=${activity.id}`}>
+                              <Link href={`/dashboard/my-progress?activityId=${activity.id}`}>
                                 <BarChart className="mr-2 h-4 w-4" /> My Report
                               </Link>
                             </Button>
@@ -517,7 +558,7 @@ export default function ProjectDetailPage() {
             <DialogHeader>
               <DialogTitle>Confirm Removal</DialogTitle>
               <DialogDescription>
-                Are you sure you want to remove the activity "{activityToRemove.name}"? This will hide it from the project, but you can restore it later.
+                Are you sure you want to remove the activity "{activityToRemove.name}"? This action cannot be undone from the UI.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
