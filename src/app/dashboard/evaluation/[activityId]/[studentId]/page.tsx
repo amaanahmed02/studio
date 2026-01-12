@@ -40,12 +40,12 @@ export default function StudentEvaluationPage() {
   const fetchData = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     
-    const activityPromise = supabase.from('activities').select('*').eq('id', activityId).abortSignal(signal).single();
-    const studentPromise = supabase.from('students').select('*').eq('id', studentId).abortSignal(signal).single();
-    const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
-    const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
-
     try {
+        const activityPromise = supabase.from('activities').select('*').eq('id', activityId).abortSignal(signal).single();
+        const studentPromise = supabase.from('students').select('*').eq('id', studentId).abortSignal(signal).single();
+        const evaluationPromise = supabase.from('evaluations').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
+        const statusPromise = supabase.from('activity_statuses').select('*').eq('activityId', activityId).eq('studentId', studentId).abortSignal(signal).single();
+        
         const [
             { data: activityData, error: activityError },
             { data: studentData, error: studentError },
@@ -53,10 +53,10 @@ export default function StudentEvaluationPage() {
             { data: existingStatus, error: statusError }
         ] = await Promise.all([activityPromise, studentPromise, evaluationPromise, statusPromise]);
 
+        if (signal.aborted) return;
+
         if (activityError || studentError) {
-            if (activityError?.name !== 'AbortError' && studentError?.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
-            }
+            toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
             setLoading(false);
             return;
         }
@@ -80,12 +80,14 @@ export default function StudentEvaluationPage() {
             setStatus(existingStatus.status);
         }
         
-        setLoading(false);
     } catch (error: any) {
         if (error.name !== 'AbortError') {
             toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
         }
+    } finally {
+      if (!signal.aborted) {
         setLoading(false);
+      }
     }
   }, [activityId, studentId, supabase, toast]);
   

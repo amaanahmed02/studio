@@ -249,23 +249,32 @@ export default function ProjectDetailPage() {
   const fetchProject = useCallback(async (signal: AbortSignal) => {
     if (!projectId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from('projects')
-      .select('*, activities(*)')
-      .eq('id', projectId)
-      .abortSignal(signal)
-      .single();
+    try {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*, activities(*)')
+        .eq('id', projectId)
+        .abortSignal(signal)
+        .single();
 
-    if (error) {
-      if (error.name !== 'AbortError') {
+      if (signal.aborted) return;
+      if (error) {
         console.error('Error fetching project:', error);
         toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+        setProject(null);
+      } else {
+        setProject(data as Project);
       }
-      setProject(null);
-    } else {
-      setProject(data as Project);
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+          console.error('Error fetching project:', error);
+          toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+        }
+    } finally {
+        if (!signal.aborted) {
+          setLoading(false);
+        }
     }
-    setLoading(false);
   }, [projectId, supabase, toast]);
 
   useEffect(() => {

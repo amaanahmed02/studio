@@ -62,16 +62,24 @@ export default function EvaluationPage() {
         return;
     };
     setLoadingProjects(true);
-    const { data, error } = await supabase.from('projects').select('*, activities(*)').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-    if (error) {
-        if (error.name !== 'AbortError') {
-          toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
+    try {
+        const { data, error } = await supabase.from('projects').select('*, activities(*)').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
+        if (signal.aborted) return;
+        if (error) {
+            toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
+            setStudioProjects([]);
+        } else {
+            setStudioProjects(data as Project[]);
         }
-        setStudioProjects([]);
-    } else {
-        setStudioProjects(data as Project[]);
+    } catch(error: any) {
+        if (error.name !== 'AbortError') {
+             toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
+        }
+    } finally {
+      if (!signal.aborted) {
+        setLoadingProjects(false);
+      }
     }
-    setLoadingProjects(false);
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
   const fetchStudents = useCallback(async (signal: AbortSignal) => {
@@ -80,16 +88,24 @@ export default function EvaluationPage() {
         return;
     };
     setLoadingStudents(true);
-    const { data, error } = await supabase.from('students').select('*').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-    if (error) {
-        if (error.name !== 'AbortError') {
-          toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
+    try {
+        const { data, error } = await supabase.from('students').select('*').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
+        if (signal.aborted) return;
+        if (error) {
+            toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
+            setStudioStudents([]);
+        } else {
+            setStudioStudents(data as Student[]);
         }
-        setStudioStudents([]);
-    } else {
-        setStudioStudents(data as Student[]);
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+            toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
+        }
+    } finally {
+        if (!signal.aborted) {
+            setLoadingStudents(false);
+        }
     }
-    setLoadingStudents(false);
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
   const fetchStatuses = useCallback(async (signal: AbortSignal) => {
@@ -98,20 +114,26 @@ export default function EvaluationPage() {
       return;
     }
     const studentIds = studioStudents.map(s => s.id);
-    const { data, error } = await supabase
-      .from('activity_statuses')
-      .select('*')
-      .eq('activityId', selectedActivityId)
-      .in('studentId', studentIds)
-      .abortSignal(signal);
+    try {
+        const { data, error } = await supabase
+          .from('activity_statuses')
+          .select('*')
+          .eq('activityId', selectedActivityId)
+          .in('studentId', studentIds)
+          .abortSignal(signal);
 
-    if (error) {
-      if (error.name !== 'AbortError') {
-        toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
-      }
-      setStudentStatuses([]);
-    } else {
-      setStudentStatuses(data);
+        if (signal.aborted) return;
+
+        if (error) {
+            toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
+            setStudentStatuses([]);
+        } else {
+            setStudentStatuses(data);
+        }
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+            toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
+        }
     }
   }, [selectedActivityId, studioStudents, supabase, toast]);
 
@@ -417,64 +439,70 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
         const signal = controller.signal;
 
         const fetchChartData = async () => {
-            const studentsPromise = supabase.from('students').select('id').match(studioFilters).abortSignal(signal);
-            const activityPromise = supabase.from('activities').select('criteria').eq('id', activityId).abortSignal(signal).single();
+            try {
+                const studentsPromise = supabase.from('students').select('id').match(studioFilters).abortSignal(signal);
+                const activityPromise = supabase.from('activities').select('criteria').eq('id', activityId).abortSignal(signal).single();
 
-            const [{ data: students, error: studentsError }, { data: activity, error: activityError }] = await Promise.all([studentsPromise, activityPromise]);
+                const [{ data: students, error: studentsError }, { data: activity, error: activityError }] = await Promise.all([studentsPromise, activityPromise]);
 
-            if (signal.aborted) return;
-            
-            if (studentsError || activityError || !students || !activity || students.length === 0 || activity.criteria.length === 0) {
-                setChartData({ criteriaAverages: [], classAverage: 0 });
-                return;
-            }
+                if (signal.aborted) return;
+                
+                if (studentsError || activityError || !students || !activity || students.length === 0 || activity.criteria.length === 0) {
+                    setChartData({ criteriaAverages: [], classAverage: 0 });
+                    return;
+                }
 
-            const studentIds = students.map(s => s.id);
-            const { data: evaluations, error: evaluationsError } = await supabase
-                .from('evaluations')
-                .select('totalScore, criteriaEvaluations')
-                .eq('activityId', activityId)
-                .in('studentId', studentIds)
-                .abortSignal(signal);
+                const studentIds = students.map(s => s.id);
+                const { data: evaluations, error: evaluationsError } = await supabase
+                    .from('evaluations')
+                    .select('totalScore, criteriaEvaluations')
+                    .eq('activityId', activityId)
+                    .in('studentId', studentIds)
+                    .abortSignal(signal);
 
-            if (signal.aborted) return;
+                if (signal.aborted) return;
 
-            if (evaluationsError) {
-                toast({ title: "Error", description: "Failed to fetch evaluation data for chart.", variant: 'destructive'});
-                setChartData({ criteriaAverages: [], classAverage: 0 });
-                return;
-            }
+                if (evaluationsError) {
+                    toast({ title: "Error", description: "Failed to fetch evaluation data for chart.", variant: 'destructive'});
+                    setChartData({ criteriaAverages: [], classAverage: 0 });
+                    return;
+                }
 
-            let totalActivityScore = 0;
-            const criteriaTotals: Record<string, { totalAchieved: number; count: number }> = {};
-            (activity.criteria as Criteria[]).forEach(c => {
-                criteriaTotals[c.id] = { totalAchieved: 0, count: 0 };
-            });
-
-            evaluations.forEach(evaluation => {
-                totalActivityScore += evaluation.totalScore || 0;
-                (evaluation.criteriaEvaluations as CriteriaEvaluation[]).forEach(critEval => {
-                    const criterion = (activity.criteria as Criteria[]).find(c => c.id === critEval.criteriaId);
-                    if (criterion && criterion.weightage > 0) {
-                        const maxScore = Math.max(...evaluationLevels.map(l => l.score));
-                        const achievedPercentage = (critEval.score / maxScore) * 100;
-                        if (criteriaTotals[critEval.criteriaId]) {
-                            criteriaTotals[critEval.criteriaId].totalAchieved += achievedPercentage;
-                            criteriaTotals[critEval.criteriaId].count += 1;
-                        }
-                    }
+                let totalActivityScore = 0;
+                const criteriaTotals: Record<string, { totalAchieved: number; count: number }> = {};
+                (activity.criteria as Criteria[]).forEach(c => {
+                    criteriaTotals[c.id] = { totalAchieved: 0, count: 0 };
                 });
-            });
 
-            const classAverageScore = evaluations.length > 0 ? totalActivityScore / evaluations.length : 0;
-            
-            const criteriaAverages = (activity.criteria as Criteria[]).map(criterion => {
-                const total = criteriaTotals[criterion.id];
-                const average = total && total.count > 0 ? total.totalAchieved / total.count : 0;
-                return { name: criterion.text, performance: parseFloat(average.toFixed(2)) };
-            });
+                evaluations.forEach(evaluation => {
+                    totalActivityScore += evaluation.totalScore || 0;
+                    (evaluation.criteriaEvaluations as CriteriaEvaluation[]).forEach(critEval => {
+                        const criterion = (activity.criteria as Criteria[]).find(c => c.id === critEval.criteriaId);
+                        if (criterion && criterion.weightage > 0) {
+                            const maxScore = Math.max(...evaluationLevels.map(l => l.score));
+                            const achievedPercentage = (critEval.score / maxScore) * 100;
+                            if (criteriaTotals[critEval.criteriaId]) {
+                                criteriaTotals[critEval.criteriaId].totalAchieved += achievedPercentage;
+                                criteriaTotals[critEval.criteriaId].count += 1;
+                            }
+                        }
+                    });
+                });
 
-            setChartData({ activityName: activityName, classAverage: parseFloat(classAverageScore.toFixed(2)), criteriaAverages });
+                const classAverageScore = evaluations.length > 0 ? totalActivityScore / evaluations.length : 0;
+                
+                const criteriaAverages = (activity.criteria as Criteria[]).map(criterion => {
+                    const total = criteriaTotals[criterion.id];
+                    const average = total && total.count > 0 ? total.totalAchieved / total.count : 0;
+                    return { name: criterion.text, performance: parseFloat(average.toFixed(2)) };
+                });
+
+                setChartData({ activityName: activityName, classAverage: parseFloat(classAverageScore.toFixed(2)), criteriaAverages });
+            } catch (error: any) {
+                 if (error.name !== 'AbortError') {
+                    toast({ title: "Error", description: "Failed to fetch chart data.", variant: 'destructive'});
+                 }
+            }
         };
         fetchChartData();
 
