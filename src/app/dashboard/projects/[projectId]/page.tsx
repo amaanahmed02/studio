@@ -459,7 +459,7 @@ export default function ProjectDetailPage() {
                   {(role === 'Admin' || role === 'Faculty') && (
                     <CardFooter className="flex flex-wrap justify-end gap-2 bg-muted/50 py-3 px-4 border-t">
                       <Button variant="outline" size="sm" asChild>
-                        <Link href={`/dashboard/projects/${projectId}/activities/${activity.id}/evaluation`}>
+                        <Link href={`/dashboard/projects/${projectId}/activities/${activity.id}/rubric`}>
                           <BookOpen /> View Rubric
                         </Link>
                       </Button>
