@@ -388,7 +388,7 @@ const institutions = [
     { code: "UP49", name: "Dept. of Architecture, Planning and Design, IIT BHU" },
     { code: "WB01", name: "Dept. of Architecture, IIEST Shibpur" },
     { code: "WB02", name: "Faculty of Architecture, IIT Kharagpur" },
-    { code: "WB03", name: "Faculty of Architecture, Jadavpur University" },
+    { code: "WB03", "name": "Faculty of Architecture, Jadavpur University" },
     { code: "WB04", name: "Rani Rashmoni School of Architecture" },
     { code: "WB05", name: "Om Dayal School of Architecture" },
     { code: "WB06", name: "Techno India University, School of Architecture" },

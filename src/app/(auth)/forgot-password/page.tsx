@@ -14,9 +14,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { createClient } from '@/lib/supabase/client';
 import { Loader2, Mail } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import React, { useState, FormEvent } from 'react';
 import Image from "next/image";
 
@@ -24,15 +24,28 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const supabase = createClient();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
-    toast({
-        title: 'Functionality Not Implemented',
-        description: 'Forgot password logic needs to be connected.',
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/`,
     });
+
+    if (error) {
+        toast({
+            title: 'Error Sending Reset Link',
+            description: error.message,
+            variant: 'destructive',
+        });
+    } else {
+        toast({
+            title: 'Reset Link Sent',
+            description: 'Check your email for a link to reset your password.',
+        });
+    }
     
     setIsLoading(false);
   };
