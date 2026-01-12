@@ -92,41 +92,14 @@ WITH CHECK (((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty
 
 
 -- -----------------------------------------------------------------
--- Table: evaluations & activity_statuses (assuming these exist)
+-- Table: evaluations & activity_statuses
+-- These tables are not in the current schema. If added later, these policies can be adapted.
 -- -----------------------------------------------------------------
--- Note: The policies for these tables are examples. If you create these tables,
--- you can adapt and enable these policies as needed.
 
 -- ALTER TABLE public.evaluations ENABLE ROW LEVEL SECURITY;
--- CREATE POLICY "Allow faculty and admin to manage evaluations"
--- ON public.evaluations
--- FOR ALL
--- USING (
---   (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin' OR
---   (
---     (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
---     studentId IN (SELECT id FROM public.students WHERE institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()))
---   )
--- );
-
--- CREATE POLICY "Allow student to view their own evaluations"
--- ON public.evaluations
--- FOR SELECT
--- USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
+-- CREATE POLICY "Allow faculty/admin access to evaluations" ON public.evaluations FOR ALL USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty'));
+-- CREATE POLICY "Allow student to view own evaluations" ON public.evaluations FOR SELECT USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
 
 -- ALTER TABLE public.activity_statuses ENABLE ROW LEVEL SECURITY;
--- CREATE POLICY "Allow faculty and admin to manage activity statuses"
--- ON public.activity_statuses
--- FOR ALL
--- USING (
---   (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin' OR
---   (
---     (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
---     studentId IN (SELECT id FROM public.students WHERE institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()))
---   )
--- );
-
--- CREATE POLICY "Allow student to view their own activity statuses"
--- ON public.activity_statuses
--- FOR SELECT
--- USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
+-- CREATE POLICY "Allow faculty/admin access to statuses" ON public.activity_statuses FOR ALL USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty'));
+-- CREATE POLICY "Allow student to view own statuses" ON public.activity_statuses FOR SELECT USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
