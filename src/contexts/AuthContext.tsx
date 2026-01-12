@@ -47,7 +47,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (error.code === 'PGRST116') { // "Object not found" -> RLS returned 0 rows
              toast({
                 title: "Profile Not Found",
-                description: "We couldn't find your profile. If you just signed up, please try logging in again. Contact support if the issue persists.",
+                description: "We couldn't find your profile. Please contact support.",
                 variant: "destructive"
              });
           } else {
@@ -111,11 +111,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        // We only process user on SIGNED_IN or INITIAL_SESSION
-        // SIGNED_OUT is handled separately to avoid issues
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
             await processUser(session?.user ?? null);
-            if(session?.user) router.push('/dashboard');
+            if(session?.user && window.location.pathname === '/login') router.push('/dashboard');
         }
         if (event === 'SIGNED_OUT') {
             setUser(null);
@@ -152,32 +150,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { email, password, name, role, institution, department, registerNumber } = userData;
-
-    // This data is passed to the database trigger
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name,
-          role,
-          institution,
-          department,
-          registerNumber, // Ensure the trigger can access this
-        },
-      },
+    const { data, error } = await supabase.functions.invoke('signup', {
+        body: userData,
     });
 
     if (error) {
-      throw new Error(error.message);
+        throw new Error(error.message);
     }
-
-    // IMPORTANT: Sign out the user immediately after signup.
-    // This prevents the onAuthStateChange listener from firing with a session that isn't fully ready for RLS.
-    // The user MUST verify their email and log in properly.
-    if (data.user) {
-        await supabase.auth.signOut();
+    
+    if (data && data.error) {
+        throw new Error(data.error);
     }
 
     toast({
