@@ -59,33 +59,24 @@ export default function StudentProfilePage() {
             .abortSignal(signal)
             .single();
             
-        if (signal.aborted) return;
-        if (studentError || !studentData) {
-            if (studentError && studentError.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
-            }
+        if (studentError) throw studentError;
+        
+        if (!studentData) {
+            toast({ title: 'Error', description: 'Could not find student details.', variant: 'destructive' });
             setStudent(null);
             setLoading(false);
             return;
         }
         setStudent(studentData);
 
-        const relevantProjectsQuery = supabase.from('projects').select('id, activities ( id, name, criteria )').match({
+        const { data: projects, error: projectsError } = await supabase.from('projects').select('id, activities ( id, name, criteria )').match({
             academicYear: studentData.academicYear,
             session: studentData.session,
             semester: studentData.semester,
             institution: studentData.institution
         }).abortSignal(signal);
 
-        let { data: projects, error: projectsError } = await relevantProjectsQuery;
-        if (signal.aborted) return;
-        if (projectsError) {
-            if (projectsError.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
-            }
-            setLoading(false);
-            return;
-        }
+        if (projectsError) throw projectsError;
         
         let activities = (projects as Project[]).flatMap(project => project.activities);
 
@@ -107,14 +98,7 @@ export default function StudentProfilePage() {
             .in('activityId', activityIds)
             .abortSignal(signal);
         
-        if (signal.aborted) return;
-        if (evaluationsError) {
-            if (evaluationsError.name !== 'AbortError') {
-                toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
-            }
-            setLoading(false);
-            return;
-        }
+        if (evaluationsError) throw evaluationsError;
         
         const processedData = activities.map(activity => {
             const evaluation = evaluations.find(e => e.activityId === activity.id);
@@ -164,6 +148,7 @@ export default function StudentProfilePage() {
         setEvaluatedActivitiesData(processedData as any[]);
     } catch (error: any) {
         if (error.name !== 'AbortError') {
+            console.error("Fetch student/evaluations error:", error);
             toast({ title: 'Error', description: 'An unexpected error occurred.', variant: 'destructive' });
         }
     } finally {

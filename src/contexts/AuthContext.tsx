@@ -33,17 +33,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const supabase = createClient();
 
   // Fetches user profile from 'profiles' table
-  const fetchUserProfile = useCallback(async (supabaseUser: SupabaseUser): Promise<User | null> => {
-    const { data: profile, error } = await supabase
+  const fetchUserProfile = useCallback(async (supabaseUser: SupabaseUser, signal?: AbortSignal): Promise<User | null> => {
+    const query = supabase
       .from('profiles')
       .select('*')
       .eq('id', supabaseUser.id)
       .single();
+    
+    if (signal) {
+        query.abortSignal(signal);
+    }
+    
+    const { data: profile, error } = await query;
 
     if (error) {
-      // Don't console.error here if the code is PGRST116, which means "0 rows found"
-      if (error.code !== 'PGRST116' && error.name !== 'AbortError') {
-        console.error('Error fetching user profile:', error.message);
+      if (error.name !== 'AbortError') {
+          console.error('Error fetching user profile:', error.message);
       }
       return null;
     }
@@ -69,9 +74,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setIsLoading(true);
       if (session?.user) {
-        const userProfile = await fetchUserProfile(session.user);
+        const userProfile = await fetchUserProfile(session.user, signal);
         setUser(userProfile);
-        if (!userProfile && event !== 'SIGNED_OUT') {
+        if (!userProfile && event !== 'SIGNED_OUT' && !signal.aborted) {
            console.error("Profile not found after login/signup. The user might not have a profile record.");
         }
       } else {
@@ -80,17 +85,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             router.push('/login');
         }
       }
-      setIsLoading(false);
+      if (!signal.aborted) {
+        setIsLoading(false);
+      }
     });
     
     // Initial check
     (async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
-            const userProfile = await fetchUserProfile(session.user);
-            setUser(userProfile);
+        try {
+            const { data: { session }, error } = await supabase.auth.getSession();
+            if (error) throw error;
+            if (session?.user) {
+                const userProfile = await fetchUserProfile(session.user, signal);
+                setUser(userProfile);
+            }
+        } catch (error: any) {
+            if (error.name !== 'AbortError') {
+                console.error("Initial auth check error:", error);
+            }
+        } finally {
+            if (!signal.aborted) {
+                setIsLoading(false);
+            }
         }
-        setIsLoading(false);
     })();
 
 

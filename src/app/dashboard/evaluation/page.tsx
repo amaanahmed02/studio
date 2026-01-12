@@ -64,19 +64,18 @@ export default function EvaluationPage() {
     setLoadingProjects(true);
     try {
         const { data, error } = await supabase.from('projects').select('*, activities(*)').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-        if (signal.aborted) return;
+        
         if (error) {
-            if (error.name !== 'AbortError') {
-              toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
-            }
-            setStudioProjects([]);
-        } else {
-            setStudioProjects(data as Project[]);
+            throw error;
         }
+        setStudioProjects(data as Project[]);
+
     } catch(error: any) {
         if (error.name !== 'AbortError') {
+             console.error("Fetch projects error:", error);
              toast({ title: "Error", description: "Could not fetch projects.", variant: "destructive" });
         }
+        setStudioProjects([]);
     } finally {
       if (!signal.aborted) {
         setLoadingProjects(false);
@@ -92,19 +91,16 @@ export default function EvaluationPage() {
     setLoadingStudents(true);
     try {
         const { data, error } = await supabase.from('students').select('*').eq('academicYear', academicYear).eq('session', session).eq('semester', semester).eq('institution', effectiveInstitution).abortSignal(signal);
-        if (signal.aborted) return;
         if (error) {
-            if (error.name !== 'AbortError') {
-              toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
-            }
-            setStudioStudents([]);
-        } else {
-            setStudioStudents(data as Student[]);
+            throw error;
         }
+        setStudioStudents(data as Student[]);
     } catch (error: any) {
         if (error.name !== 'AbortError') {
+            console.error("Fetch students error:", error);
             toast({ title: "Error", description: "Could not fetch students.", variant: "destructive" });
         }
+        setStudioStudents([]);
     } finally {
         if (!signal.aborted) {
             setLoadingStudents(false);
@@ -126,20 +122,15 @@ export default function EvaluationPage() {
           .in('studentId', studentIds)
           .abortSignal(signal);
 
-        if (signal.aborted) return;
+        if (error) throw error;
+        setStudentStatuses(data);
 
-        if (error) {
-            if (error.name !== 'AbortError') {
-              toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
-            }
-            setStudentStatuses([]);
-        } else {
-            setStudentStatuses(data);
-        }
     } catch (error: any) {
         if (error.name !== 'AbortError') {
+            console.error("Fetch statuses error:", error);
             toast({ title: 'Error', description: 'Could not fetch student statuses.', variant: 'destructive'});
         }
+        setStudentStatuses([]);
     }
   }, [selectedActivityId, studioStudents, supabase, toast]);
 
@@ -453,9 +444,10 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
 
                 if (signal.aborted) return;
                 
-                if (studentsError || activityError || !students || !activity || students.length === 0 || activity.criteria.length === 0) {
-                    if (studentsError && studentsError.name !== 'AbortError') throw studentsError;
-                    if (activityError && activityError.name !== 'AbortError') throw activityError;
+                if (studentsError) throw studentsError;
+                if (activityError) throw activityError;
+                
+                if (!students || !activity || students.length === 0 || activity.criteria.length === 0) {
                     setChartData({ criteriaAverages: [], classAverage: 0 });
                     return;
                 }
@@ -469,14 +461,7 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
                     .abortSignal(signal);
 
                 if (signal.aborted) return;
-
-                if (evaluationsError) {
-                    if (evaluationsError.name !== 'AbortError') {
-                      toast({ title: "Error", description: "Failed to fetch evaluation data for chart.", variant: 'destructive'});
-                    }
-                    setChartData({ criteriaAverages: [], classAverage: 0 });
-                    return;
-                }
+                if (evaluationsError) throw evaluationsError;
 
                 let totalActivityScore = 0;
                 const criteriaTotals: Record<string, { totalAchieved: number; count: number }> = {};
@@ -510,6 +495,7 @@ function ActivityDetailDialog({ open, onOpenChange, activityId, activityName, st
                 setChartData({ activityName: activityName, classAverage: parseFloat(classAverageScore.toFixed(2)), criteriaAverages });
             } catch (error: any) {
                  if (error.name !== 'AbortError') {
+                    console.error("Fetch chart data error:", error);
                     toast({ title: "Error", description: "Failed to fetch chart data.", variant: 'destructive'});
                  }
             }

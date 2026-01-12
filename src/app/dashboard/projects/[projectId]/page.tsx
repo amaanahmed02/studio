@@ -256,21 +256,16 @@ export default function ProjectDetailPage() {
         .abortSignal(signal)
         .single();
 
-      if (signal.aborted) return;
-      if (error) {
-        if (error.name !== 'AbortError') {
-          console.error('Error fetching project:', error);
-          toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
-        }
-        setProject(null);
-      } else {
-        setProject(data as Project);
-      }
+      if (error) throw error;
+      
+      setProject(data as Project);
+
     } catch (error: any) {
         if (error.name !== 'AbortError') {
           console.error('Error fetching project:', error);
           toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
         }
+        setProject(null);
     } finally {
         if (!signal.aborted) {
           setLoading(false);

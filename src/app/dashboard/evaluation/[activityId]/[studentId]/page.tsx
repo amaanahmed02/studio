@@ -87,6 +87,7 @@ export default function StudentEvaluationPage() {
         
     } catch (error: any) {
         if (error.name !== 'AbortError') {
+            console.error("Fetch data error:", error);
             toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
         }
     } finally {

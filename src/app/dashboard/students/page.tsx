@@ -159,21 +159,16 @@ export default function StudentListPage() {
         
         const { data, error } = await query;
         
-        if (signal.aborted) return;
-        if (error) {
-            if (error.name !== 'AbortError') {
-              console.error('Error fetching students:', error);
-              toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
-            }
-            setStudents([]);
-        } else {
-            setStudents(data as Student[]);
-        }
+        if (error) throw error;
+        
+        setStudents(data as Student[]);
+
     } catch (error: any) {
         if (error.name !== 'AbortError') {
              console.error('Caught error fetching students:', error);
              toast({ title: 'Error', description: 'An unexpected error occurred while fetching students.', variant: 'destructive' });
         }
+        setStudents([]);
     } finally {
         if (!signal.aborted) {
             setLoading(false);
