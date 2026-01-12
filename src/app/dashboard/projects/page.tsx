@@ -154,18 +154,28 @@ export default function ProjectsPage() {
         .eq('institution', effectiveInstitution)
         .abortSignal(signal);
     
-    const { data, error } = await query;
-    
-    if (error) {
-        if (error.name !== 'AbortError') {
-          console.error('Error fetching projects:', error);
-          toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
-        }
-        setProjects([]);
-    } else {
-        setProjects(data as Project[]);
+    try {
+      const { data, error } = await query;
+      
+      if (signal.aborted) return;
+      if (error) {
+          if (error.name !== 'AbortError') {
+            console.error('Error fetching projects:', error);
+            toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
+          }
+          setProjects([]);
+      } else {
+          setProjects(data as Project[]);
+      }
+    } catch(error: any) {
+      if (error.name !== 'AbortError') {
+        toast({ title: 'Error', description: 'Could not fetch projects.', variant: 'destructive' });
+      }
+    } finally {
+      if (!signal.aborted) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
 

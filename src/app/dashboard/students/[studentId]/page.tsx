@@ -51,114 +51,126 @@ export default function StudentProfilePage() {
     if (!studentId) return;
     setLoading(true);
 
-    const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('id', studentId)
-        .abortSignal(signal)
-        .single();
+    try {
+        const { data: studentData, error: studentError } = await supabase
+            .from('students')
+            .select('*')
+            .eq('id', studentId)
+            .abortSignal(signal)
+            .single();
+            
+        if (signal.aborted) return;
+        if (studentError || !studentData) {
+            if (studentError && studentError.name !== 'AbortError') {
+              toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+            }
+            setStudent(null);
+            setLoading(false);
+            return;
+        }
+        setStudent(studentData);
+
+        const relevantProjectsQuery = supabase.from('projects').select('id, activities ( id, name, criteria )').match({
+            academicYear: studentData.academicYear,
+            session: studentData.session,
+            semester: studentData.semester,
+            institution: studentData.institution
+        }).abortSignal(signal);
+
+        let { data: projects, error: projectsError } = await relevantProjectsQuery;
+        if (signal.aborted) return;
+        if (projectsError) {
+            if (projectsError.name !== 'AbortError') {
+              toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
+            }
+            setLoading(false);
+            return;
+        }
         
-    if (studentError || !studentData) {
-        if (studentError?.name !== 'AbortError') {
-          toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+        let activities = (projects as Project[]).flatMap(project => project.activities);
+
+        if (activityIdFromQuery) {
+            activities = activities.filter(act => act.id === activityIdFromQuery);
         }
-        setStudent(null);
-        setLoading(false);
-        return;
-    }
-    setStudent(studentData);
-
-    const relevantProjectsQuery = supabase.from('projects').select('id, activities ( id, name, criteria )').match({
-        academicYear: studentData.academicYear,
-        session: studentData.session,
-        semester: studentData.semester,
-        institution: studentData.institution
-    }).abortSignal(signal);
-
-    let { data: projects, error: projectsError } = await relevantProjectsQuery;
-    if (projectsError) {
-        if (projectsError.name !== 'AbortError') {
-          toast({ title: 'Error', description: 'Could not fetch projects for this student.', variant: 'destructive' });
-        }
-        setLoading(false);
-        return;
-    }
-    
-    let activities = (projects as Project[]).flatMap(project => project.activities);
-
-    if (activityIdFromQuery) {
-        activities = activities.filter(act => act.id === activityIdFromQuery);
-    }
-    
-    const activityIds = activities.map(a => a.id);
-    if (activityIds.length === 0) {
-        setEvaluatedActivitiesData([]);
-        setLoading(false);
-        return;
-    }
-
-    const { data: evaluations, error: evaluationsError } = await supabase
-        .from('evaluations')
-        .select('*')
-        .eq('studentId', studentId)
-        .in('activityId', activityIds)
-        .abortSignal(signal);
-    
-    if (evaluationsError) {
-        if (evaluationsError.name !== 'AbortError') {
-            toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
-        }
-        setLoading(false);
-        return;
-    }
-    
-    const processedData = activities.map(activity => {
-        const evaluation = evaluations.find(e => e.activityId === activity.id);
-        if (!evaluation || evaluation.totalScore === undefined || activity.criteria.length === 0) {
-          return null;
+        
+        const activityIds = activities.map(a => a.id);
+        if (activityIds.length === 0) {
+            setEvaluatedActivitiesData([]);
+            setLoading(false);
+            return;
         }
 
-        const criteriaScores = (activity.criteria as Criteria[]).map(criterion => {
-          const critEval = (evaluation.criteriaEvaluations as any[]).find(ce => ce.criteriaId === criterion.id);
-          let achieved = 0;
-          if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
-            achieved = parseFloat(((critEval.score / MAX_SCORE_PER_CRITERIA) * criterion.weightage).toFixed(2));
-          }
-          const performance = criterion.weightage > 0 ? (achieved / criterion.weightage) * 100 : 0;
+        const { data: evaluations, error: evaluationsError } = await supabase
+            .from('evaluations')
+            .select('*')
+            .eq('studentId', studentId)
+            .in('activityId', activityIds)
+            .abortSignal(signal);
+        
+        if (signal.aborted) return;
+        if (evaluationsError) {
+            if (evaluationsError.name !== 'AbortError') {
+                toast({ title: 'Error', description: 'Could not fetch evaluations.', variant: 'destructive' });
+            }
+            setLoading(false);
+            return;
+        }
+        
+        const processedData = activities.map(activity => {
+            const evaluation = evaluations.find(e => e.activityId === activity.id);
+            if (!evaluation || evaluation.totalScore === undefined || activity.criteria.length === 0) {
+              return null;
+            }
+
+            const criteriaScores = (activity.criteria as Criteria[]).map(criterion => {
+              const critEval = (evaluation.criteriaEvaluations as any[]).find(ce => ce.criteriaId === criterion.id);
+              let achieved = 0;
+              if (critEval && MAX_SCORE_PER_CRITERIA > 0) {
+                achieved = parseFloat(((critEval.score / MAX_SCORE_PER_CRITERIA) * criterion.weightage).toFixed(2));
+              }
+              const performance = criterion.weightage > 0 ? (achieved / criterion.weightage) * 100 : 0;
+              
+              return {
+                name: criterion.text,
+                weightage: criterion.weightage,
+                achieved: achieved,
+                performance: performance,
+                yOffset: 0,
+              };
+            });
+
+            let highestPerf = -1;
+            let lowestPerf = 101;
+            criteriaScores.forEach(c => {
+                if(c.performance > highestPerf) highestPerf = c.performance;
+                if(c.performance < lowestPerf) lowestPerf = c.performance;
+            });
+
+            const allSame = criteriaScores.length <= 1 || criteriaScores.every(c => c.performance === (criteriaScores[0]?.performance || 0));
+
+            return {
+              name: activity.name,
+              totalAchieved: evaluation.totalScore,
+              maxPossible: 100,
+              overallComment: evaluation.overallComment,
+              criteria: criteriaScores.map(c => ({
+                  ...c,
+                  isHighest: !allSame && c.performance === highestPerf,
+                  isLowest: !allSame && c.performance === lowestPerf,
+              })),
+            };
+          }).filter(item => item !== null);
           
-          return {
-            name: criterion.text,
-            weightage: criterion.weightage,
-            achieved: achieved,
-            performance: performance,
-            yOffset: 0,
-          };
-        });
-
-        let highestPerf = -1;
-        let lowestPerf = 101;
-        criteriaScores.forEach(c => {
-            if(c.performance > highestPerf) highestPerf = c.performance;
-            if(c.performance < lowestPerf) lowestPerf = c.performance;
-        });
-
-        const allSame = criteriaScores.length <= 1 || criteriaScores.every(c => c.performance === (criteriaScores[0]?.performance || 0));
-
-        return {
-          name: activity.name,
-          totalAchieved: evaluation.totalScore,
-          maxPossible: 100,
-          overallComment: evaluation.overallComment,
-          criteria: criteriaScores.map(c => ({
-              ...c,
-              isHighest: !allSame && c.performance === highestPerf,
-              isLowest: !allSame && c.performance === lowestPerf,
-          })),
-        };
-      }).filter(item => item !== null);
-      
-    setEvaluatedActivitiesData(processedData as any[]);
-    setLoading(false);
+        setEvaluatedActivitiesData(processedData as any[]);
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+            toast({ title: 'Error', description: 'An unexpected error occurred.', variant: 'destructive' });
+        }
+    } finally {
+        if (!signal.aborted) {
+            setLoading(false);
+        }
+    }
 
   }, [studentId, activityIdFromQuery, supabase, toast]);
   

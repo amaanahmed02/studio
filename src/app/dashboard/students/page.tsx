@@ -140,14 +140,12 @@ export default function StudentListPage() {
 
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
-  const fetchStudents = useCallback(async () => {
+  const fetchStudents = useCallback(async (signal: AbortSignal) => {
     if (!filtersSet || !effectiveInstitution) {
         setStudents([]);
-        return () => {};
+        return;
     };
     setLoading(true);
-    const controller = new AbortController();
-    const signal = controller.signal;
 
     try {
         let query = supabase
@@ -163,8 +161,10 @@ export default function StudentListPage() {
         
         if (signal.aborted) return;
         if (error) {
-            console.error('Error fetching students:', error);
-            toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
+            if (error.name !== 'AbortError') {
+              console.error('Error fetching students:', error);
+              toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
+            }
             setStudents([]);
         } else {
             setStudents(data as Student[]);
@@ -179,8 +179,6 @@ export default function StudentListPage() {
             setLoading(false);
         }
     }
-
-    return () => controller.abort();
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
 
@@ -191,7 +189,9 @@ export default function StudentListPage() {
   }, [role, router]);
 
   useEffect(() => {
-    fetchStudents();
+    const controller = new AbortController();
+    fetchStudents(controller.signal);
+    return () => controller.abort();
   }, [fetchStudents]);
 
   if (role !== 'Admin' && role !== 'Faculty') {
@@ -217,7 +217,8 @@ export default function StudentListPage() {
         toast({ title: "Error", description: `Could not add student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student added successfully." });
-        fetchStudents();
+        const controller = new AbortController();
+        fetchStudents(controller.signal);
     }
   };
   
@@ -227,7 +228,8 @@ export default function StudentListPage() {
         toast({ title: "Error", description: `Could not update student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student updated successfully." });
-        fetchStudents();
+        const controller = new AbortController();
+        fetchStudents(controller.signal);
     }
     setStudentToEdit(null);
   };
@@ -238,7 +240,8 @@ export default function StudentListPage() {
         toast({ title: "Error", description: `Could not remove student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student removed successfully." });
-        fetchStudents();
+        const controller = new AbortController();
+        fetchStudents(controller.signal);
     }
     setStudentToRemove(null);
   };
@@ -315,7 +318,8 @@ export default function StudentListPage() {
              toast({ title: "Import Error", description: `Failed to import students. ${error.message}`, variant: "destructive" });
         } else {
              toast({ title: "Import Successful", description: `Student data has been imported/updated.` });
-             fetchStudents();
+             const controller = new AbortController();
+             fetchStudents(controller.signal);
         }
     };
 

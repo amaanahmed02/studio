@@ -56,7 +56,12 @@ export default function StudentEvaluationPage() {
         if (signal.aborted) return;
 
         if (activityError || studentError) {
-            toast({ title: 'Error', description: 'Could not fetch activity or student details.', variant: 'destructive' });
+            if (activityError && activityError.name !== 'AbortError') {
+              toast({ title: 'Error', description: 'Could not fetch activity details.', variant: 'destructive' });
+            }
+            if (studentError && studentError.name !== 'AbortError') {
+              toast({ title: 'Error', description: 'Could not fetch student details.', variant: 'destructive' });
+            }
             setLoading(false);
             return;
         }

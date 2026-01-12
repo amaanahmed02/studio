@@ -258,8 +258,10 @@ export default function ProjectDetailPage() {
 
       if (signal.aborted) return;
       if (error) {
-        console.error('Error fetching project:', error);
-        toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+        if (error.name !== 'AbortError') {
+          console.error('Error fetching project:', error);
+          toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
+        }
         setProject(null);
       } else {
         setProject(data as Project);
