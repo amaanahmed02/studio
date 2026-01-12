@@ -59,12 +59,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
     }
 
-    // Fallback if profile is not yet created
+    // Fallback if profile is not yet created - institution will come from JWT
+    const institutionFromClaim = supabaseUser.user_metadata?.institution;
+
     return {
         id: supabaseUser.id,
         email: supabaseUser.email || null,
         name: supabaseUser.user_metadata?.name || supabaseUser.email,
-        role: (supabaseUser.user_metadata?.user_role as UserRole) || 'Student', // A sensible default, will be updated on next load
+        role: (supabaseUser.user_metadata?.user_role as UserRole) || 'Student',
+        institution: institutionFromClaim,
     };
   }, [supabase]);
 
@@ -93,14 +96,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("Email and password are required.");
     }
     
-    // Add role and institution to the user's metadata, which becomes a JWT claim.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           name: name,
-          user_role: role, 
+          user_role: role,
           institution: institution,
         }
       }
@@ -112,7 +114,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const userId = authData.user.id;
 
-    // This insert is allowed by the new RLS policy.
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
       email,

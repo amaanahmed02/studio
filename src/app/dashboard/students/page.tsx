@@ -27,7 +27,7 @@ import * as XLSX from 'xlsx';
 import { useFilters } from '@/contexts/FilterContext';
 import { createClient } from '@/lib/supabase/client';
 
-const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStudent: (student: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
+const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStudent: (student: { name: string, rollNo: string }) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState('');
   const [rollNo, setRollNo] = useState('');
   const { toast } = useToast();
@@ -74,7 +74,7 @@ const AddStudentForm = React.memo(({ onAddStudent, open, setOpen }: { onAddStude
 AddStudentForm.displayName = 'AddStudentForm';
 
 
-const EditStudentForm = React.memo(({ student, onEditStudent, open, setOpen }: { student: Student, onEditStudent: (studentId: string, updatedData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
+const EditStudentForm = React.memo(({ student, onEditStudent, open, setOpen }: { student: Student, onEditStudent: (studentId: string, updatedData: { name: string, rollNo: string }) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState(student.name);
   const [rollNo, setRollNo] = useState(student.rollNo);
   const { toast } = useToast();
@@ -187,7 +187,7 @@ export default function StudentListPage() {
   }
   if (!user) return null;
 
-  const handleAddStudent = async (newStudentData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
+  const handleAddStudent = async (newStudentData: { name: string, rollNo: string }) => {
     if (!filtersSet || !effectiveInstitution) return;
     const { error } = await supabase.from('students').insert([{
         ...newStudentData,
@@ -206,7 +206,7 @@ export default function StudentListPage() {
     }
   };
   
-  const handleEditStudent = async (studentId: string, updatedData: Omit<Student, 'id' | 'institution' | 'academicYear' | 'session' | 'semester'>) => {
+  const handleEditStudent = async (studentId: string, updatedData: { name: string, rollNo: string }) => {
     const { error } = await supabase.from('students').update(updatedData).eq('id', studentId);
     if (error) {
         toast({ title: "Error", description: `Could not update student. ${error.message}`, variant: "destructive" });
