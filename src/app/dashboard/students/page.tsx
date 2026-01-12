@@ -149,29 +149,40 @@ export default function StudentListPage() {
     const controller = new AbortController();
     const signal = controller.signal;
 
-    let query = supabase
-        .from('students')
-        .select('*')
-        .eq('academicYear', academicYear)
-        .eq('session', session)
-        .eq('semester', semester)
-        .eq('institution', effectiveInstitution)
-        .abortSignal(signal);
-    
-    const { data, error } = await query;
-    
-    if (error) {
-        if (error.name !== 'AbortError') {
-          console.error('Error fetching students:', error);
-          toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
+    try {
+        let query = supabase
+            .from('students')
+            .select('*')
+            .eq('academicYear', academicYear)
+            .eq('session', session)
+            .eq('semester', semester)
+            .eq('institution', effectiveInstitution)
+            .abortSignal(signal);
+        
+        const { data, error } = await query;
+        
+        if (signal.aborted) return;
+        if (error) {
+            console.error('Error fetching students:', error);
+            toast({ title: 'Error', description: 'Could not fetch students.', variant: 'destructive' });
+            setStudents([]);
+        } else {
+            setStudents(data as Student[]);
         }
-        setStudents([]);
-    } else {
-        setStudents(data as Student[]);
+    } catch (error: any) {
+        if (error.name !== 'AbortError') {
+             console.error('Caught error fetching students:', error);
+             toast({ title: 'Error', description: 'An unexpected error occurred while fetching students.', variant: 'destructive' });
+        }
+    } finally {
+        if (!signal.aborted) {
+            setLoading(false);
+        }
     }
-    setLoading(false);
+
     return () => controller.abort();
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
+
 
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
@@ -180,11 +191,11 @@ export default function StudentListPage() {
   }, [role, router]);
 
   useEffect(() => {
-    const abort = fetchStudents();
+    const abortPromise = fetchStudents();
     return () => {
-      if (typeof abort === 'function') {
-        abort();
-      }
+        abortPromise.then(abort => {
+            if (abort) abort();
+        });
     };
   }, [fetchStudents]);
 
@@ -203,7 +214,7 @@ export default function StudentListPage() {
         academicYear,
         session,
         semester,
-        institution: effectiveInstitution, // Explicitly pass institution
+        institution: effectiveInstitution,
     }]);
 
     if (error) {
