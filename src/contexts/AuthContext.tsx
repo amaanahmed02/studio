@@ -113,7 +113,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       async (event, session) => {
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
             await processUser(session?.user ?? null);
-            if(session?.user && window.location.pathname === '/login') router.push('/dashboard');
+            if(session?.user && (window.location.pathname === '/login' || window.location.pathname === '/signup')) router.push('/dashboard');
         }
         if (event === 'SIGNED_OUT') {
             setUser(null);
