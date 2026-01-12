@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { User as SupabaseUser, AuthError } from '@supabase/supabase-js';
 
 // Extend the signup data type to include optional registerNumber
-type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
+export type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
   password: string;
   registerNumber?: string;
 };
@@ -41,9 +41,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .single();
 
     if (error) {
-      console.error('Error fetching user profile:', error.message);
-      // Don't sign out automatically here, as it can cause loops during signup.
-      // Let the UI handle redirection if the user is null after loading.
+      // Don't console.error here if the code is PGRST116, which means "0 rows found"
+      if (error.code !== 'PGRST116') {
+        console.error('Error fetching user profile:', error.message);
+      }
       return null;
     }
     
@@ -96,66 +97,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [supabase, fetchUserProfile, router]);
 
  const signup = useCallback(async (userData: SignupData) => {
-    const { email, password, name, role, institution, department, registerNumber } = userData;
-
-    if (!email || !password || !name || !role || !institution || !department) {
-        throw new Error("All fields are required for signup.");
-    }
-    
-    // Step 1: Create the user in Supabase Auth.
-    // This will send a confirmation email.
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
+    const { error } = await supabase.functions.invoke('create-user', {
+      body: userData,
     });
-
-    if (authError) {
-      throw new Error(authError.message);
-    }
     
-    const { user: newAuthUser } = authData;
-    
-    if (newAuthUser) {
-        // Step 2: Use `upsert` to create or update the profile. This is idempotent and prevents duplicates.
-        const { error: profileError } = await supabase.from('profiles').upsert({
-            id: newAuthUser.id,
-            email: email,
-            name: name,
-            role: role,
-            institution: institution,
-            department: department,
-            academicYear: '2024-2025',
-            session: 'Odd',
-            semester: '1',
-        }, { onConflict: 'id' });
-
-        if (profileError) {
-            throw new Error(`Failed to create user profile: ${profileError.message}`);
-        }
-
-        // Step 3: If the user is a student, also `upsert` their record in the students table.
-        if (role === 'Student') {
-            if (!registerNumber) {
-                throw new Error("Register Number is required for student signup.");
-            }
-            const { error: studentError } = await supabase.from('students').upsert({
-                userId: newAuthUser.id,
-                email: email,
-                name: name,
-                rollNo: registerNumber,
-                institution: institution,
-                department: department,
-                academicYear: '2024-2025',
-                session: 'Odd',
-                semester: '1',
-            }, { onConflict: 'userId' });
-
-            if (studentError) {
-                throw new Error(`Failed to create student record: ${studentError.message}`);
-            }
-        }
-    } else {
-        throw new Error("Could not create user in authentication system.");
+    if (error) {
+      throw new Error(`Signup failed: ${error.message}`);
     }
 
     toast({
@@ -163,7 +110,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         description: "Please check your email to verify your account, then you can log in.",
     });
     
-    await supabase.auth.signOut();
     router.push('/login');
 
   }, [supabase, router, toast]);
