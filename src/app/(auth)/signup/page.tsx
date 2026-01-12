@@ -417,6 +417,14 @@ export default function SignupPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (password !== confirmPassword) {
+      toast({
+        title: 'Passwords do not match',
+        description: 'Please re-enter your password.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsLoading(true);
     
     try {
