@@ -41,9 +41,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .single();
 
     if (error) {
-      console.error('Error fetching user profile:', error);
-      // Log out the user if the profile is missing, as the app cannot function correctly.
-      await supabase.auth.signOut();
+      console.error('Error fetching user profile:', error.message);
+      // Don't sign out automatically here, as it can cause loops during signup.
+      // Let the UI handle redirection if the user is null after loading.
       return null;
     }
     
@@ -67,13 +67,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (session?.user) {
         const userProfile = await fetchUserProfile(session.user);
         setUser(userProfile);
-        if(!userProfile){
-           // If profile fetch fails and logs user out, redirect to login
-           router.push('/login');
-        }
-      } else if (event === 'SIGNED_OUT') {
+      } else {
         setUser(null);
-        router.push('/login');
+        if (event === 'SIGNED_OUT') {
+            router.push('/login');
+        }
       }
       setIsLoading(false);
     });
@@ -101,22 +99,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("All fields are required for signup.");
     }
     
-    // 1. Sign up the user in Supabase Auth. The database trigger will handle creating the profile.
+    // 1. Sign up the user in Supabase Auth.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: {
-        data: {
-          name,
-          role,
-          institution,
-          department,
-          // The following are set to defaults and can be updated in the user's profile later
-          academicYear: '2024-2025',
-          session: 'Odd',
-          semester: '1'
-        }
-      }
     });
 
     if (authError || !authData.user) {
@@ -125,7 +111,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     const newUserId = authData.user.id;
 
-    // 2. If the user is a student, create a record in the students table
+    // 2. Explicitly insert into the profiles table. This removes the race condition.
+    const { error: profileError } = await supabase.from('profiles').insert({
+        id: newUserId,
+        email: email,
+        name: name,
+        role: role,
+        institution: institution,
+        department: department,
+        // Set default academic info
+        academicYear: '2024-2025',
+        session: 'Odd',
+        semester: '1'
+    });
+
+    if (profileError) {
+        console.error("Failed to create profile during signup:", profileError);
+        // Attempt to clean up the auth user if profile creation fails
+        // This requires admin privileges, so it might not work from the client.
+        // For now, we'll just throw the error.
+        throw new Error(`Could not create user profile: ${profileError.message}`);
+    }
+    
+    // 3. If the user is a student, create a record in the students table
     if (role === 'Student' && registerNumber) {
         const { error: studentInsertError } = await supabase
             .from('students')
@@ -147,7 +155,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }
     
-    // 3. Log the user out so they must verify their email before logging in.
+    // 4. Log the user out so they must verify their email before logging in.
     await supabase.auth.signOut();
     
     toast({
@@ -165,7 +173,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       throw new Error(error.message || "Invalid email or password.");
     }
     // onAuthStateChange handles fetching profile and setting state.
-    // The redirect will happen automatically in the useEffect hook if login is successful.
     router.push('/dashboard');
   }, [supabase, router]);
 
