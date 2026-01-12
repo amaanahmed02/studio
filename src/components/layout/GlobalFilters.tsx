@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { useFilters } from '@/contexts/FilterContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { getAllInstitutions } from '@/data/mock';
+import { institutions as allInstitutions } from '@/data/institutions';
 
 export default function GlobalFilters() {
   const {
@@ -20,14 +20,22 @@ export default function GlobalFilters() {
     institution,
     setInstitution,
   } = useFilters();
-  const { role } = useAuth();
+  const { user, role } = useAuth();
   
   const institutions = useMemo(() => {
     if (role === 'Admin') {
-      return getAllInstitutions();
+      return allInstitutions.map(i => i.name);
     }
     return [];
   }, [role]);
+
+  // When a user is not an admin, set their institution automatically
+  useEffect(() => {
+    if(user && role !== 'Admin' && user.institution) {
+      setInstitution(user.institution);
+    }
+  }, [user, role, setInstitution]);
+
 
   const semesterNumberOptions = useMemo(() => {
     if (session === 'Odd') {
