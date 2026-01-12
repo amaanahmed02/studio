@@ -150,25 +150,40 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { data, error } = await supabase.functions.invoke('signup', {
-        body: userData,
+    const { name, email, institution, department, password, role, registerNumber } = userData;
+
+    // Use the standard Supabase signUp method, passing extra data in the `options` field.
+    // The database trigger 'on_auth_user_created' will handle creating the profile.
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name,
+          role,
+          institution,
+          department,
+          registerNumber,
+        },
+      },
     });
 
     if (error) {
-        throw new Error(error.message);
-    }
-    
-    if (data && data.error) {
-        throw new Error(data.error);
+      throw new Error(error.message);
     }
 
+    if (!data.user) {
+        throw new Error('Signup succeeded but no user was returned.');
+    }
+    
+    // After signup, show a success message and guide the user to the login page.
     toast({
         title: "Signup Successful!",
         description: "Please check your email to verify your account before logging in.",
         duration: 10000,
     });
     
-    // Redirect to login page with a query param to show a message
+    // Redirect to login page with a query param to show the "Check your email" alert.
     router.push('/login?signup=success');
   };
 
