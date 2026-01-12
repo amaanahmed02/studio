@@ -1,511 +1,413 @@
-
--- Enable Row Level Security (RLS) for all tables if not already enabled.
--- This is idempotent and will not cause an error if already enabled.
-ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.activities ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.student_evaluations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.activity_statuses ENABLE ROW LEVEL SECURITY;
-
--- Drop existing policies to ensure a clean state
-DROP POLICY IF EXISTS "Allow authenticated users to view their own profile" ON public.profiles;
-DROP POLICY IF EXISTS "Allow admin to view all profiles" ON public.profiles;
-DROP POLICY IF EXISTS "Allow users to update their own profile" ON public.profiles;
-DROP POLICY IF EXISTS "Faculty and admins can view students in their institution" ON public.students;
-DROP POLICY IF EXISTS "Students can view their own record" ON public.students;
-DROP POLICY IF EXISTS "Faculty can insert students for their own institution" ON public.students;
-DROP POLICY IF EXISTS "Faculty and admins can update students in their institution" ON public.students;
-DROP POLICY IF EXISTS "Faculty and admins can delete students from their institution" ON public.students;
-DROP POLICY IF EXISTS "Faculty/Admins can see projects in their institution" ON public.projects;
-DROP POLICY IF EXISTS "Students can see projects for their institution" ON public.projects;
-DROP POLICY IF EXISTS "Admins/Faculty can manage all project data" ON public.projects;
-DROP POLICY IF EXISTS "Allow all authenticated to read activities" ON public.activities;
-DROP POLICY IF EXISTS "Admins/Faculty can manage activities" ON public.activities;
-DROP POLICY IF EXISTS "Faculty/Admins can read evaluations in their institution" ON public.student_evaluations;
-DROP POLICY IF EXISTS "Students can read their own evaluations" ON public.student_evaluations;
-DROP POLICY IF EXISTS "Faculty can create evaluations for their institution" ON public.student_evaluations;
-DROP POLICY IF EXISTS "Faculty can update evaluations they created" ON public.student_evaluations;
-DROP POLICY IF EXISTS "Faculty/Admins can read statuses in their institution" ON public.activity_statuses;
-DROP POLICY IF EXISTS "Students can read their own statuses" ON public.activity_statuses;
-DROP POLICY IF EXISTS "Faculty can create/update statuses for their institution" ON public.activity_statuses;
-
 -- =================================================================
--- RLS POLICIES
+-- RLS (Row Level Security) Policies
 -- =================================================================
 
 -- -----------------------------------------------------------------
 -- Table: profiles
 -- -----------------------------------------------------------------
--- 1. Read: Authenticated users can view their own profile.
-CREATE POLICY "Allow authenticated users to view their own profile"
-ON public.profiles FOR SELECT
+
+-- 1. Enable RLS
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+-- 2. Allow users to view their own profile
+DROP POLICY IF EXISTS "Allow individual user to view their own profile" ON public.profiles;
+CREATE POLICY "Allow individual user to view their own profile"
+ON public.profiles
+FOR SELECT
 USING (auth.uid() = id);
 
--- 2. Read: Admins can view all profiles.
-CREATE POLICY "Allow admin to view all profiles"
-ON public.profiles FOR SELECT
-TO authenticated
-USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin');
-
--- 3. Update: Users can update their own profile.
-CREATE POLICY "Allow users to update their own profile"
-ON public.profiles FOR UPDATE
+-- 3. Allow users to update their own profile
+DROP POLICY IF EXISTS "Allow individual user to update their own profile" ON public.profiles;
+CREATE POLICY "Allow individual user to update their own profile"
+ON public.profiles
+FOR UPDATE
 USING (auth.uid() = id)
 WITH CHECK (auth.uid() = id);
 
+-- 4. Allow Admins to view all profiles
+DROP POLICY IF EXISTS "Allow admin to view all profiles" ON public.profiles;
+CREATE POLICY "Allow admin to view all profiles"
+ON public.profiles
+FOR SELECT
+USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin');
 
 -- -----------------------------------------------------------------
 -- Table: students
 -- -----------------------------------------------------------------
--- 1. Read: Faculty/Admins can see students from their own institution.
-CREATE POLICY "Faculty and admins can view students in their institution"
-ON public.students FOR SELECT
-USING (
-  (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-  institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
 
--- 2. Read: Students can see their own student record.
-CREATE POLICY "Students can view their own record"
-ON public.students FOR SELECT
-USING (
-  (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Student' AND
-  userId = auth.uid()
-);
+-- 1. Enable RLS
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 
--- 3. Insert: Faculty can add students to their own institution.
-CREATE POLICY "Faculty can insert students for their own institution"
-ON public.students FOR INSERT
-WITH CHECK (
-  (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
-  institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
+-- 2. Allow faculty to view students from their own institution
+DROP POLICY IF EXISTS "Allow faculty to view students in their institution" ON public.students;
+CREATE POLICY "Allow faculty to view students in their institution"
+ON public.students
+FOR SELECT
+USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()));
 
--- 4. Update: Faculty/Admins can update students in their own institution.
-CREATE POLICY "Faculty and admins can update students in their institution"
-ON public.students FOR UPDATE
-USING (
-  (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-  institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
+-- 3. Allow students to view their own record
+DROP POLICY IF EXISTS "Allow student to view their own record" ON public.students;
+CREATE POLICY "Allow student to view their own record"
+ON public.students
+FOR SELECT
+USING (userId = auth.uid());
 
--- 5. Delete: Faculty/Admins can delete students from their own institution.
-CREATE POLICY "Faculty and admins can delete students from their institution"
-ON public.students FOR DELETE
-USING (
-  (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-  institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
+-- 4. Allow Admins to manage all student records
+DROP POLICY IF EXISTS "Allow admin full access to students" ON public.students;
+CREATE POLICY "Allow admin full access to students"
+ON public.students
+FOR ALL
+USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin');
+
+-- 5. Allow Faculty to create/update students in their institution
+DROP POLICY IF EXISTS "Allow faculty to manage students in their institution" ON public.students;
+CREATE POLICY "Allow faculty to manage students in their institution"
+ON public.students
+FOR ALL
+USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()))
+WITH CHECK (institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()));
+
 
 -- -----------------------------------------------------------------
 -- Table: projects
 -- -----------------------------------------------------------------
--- 1. Read: Faculty and admins can view projects associated with their institution.
-CREATE POLICY "Faculty/Admins can see projects in their institution"
-ON public.projects FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-    institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
 
--- 2. Read: Students can view projects for their institution.
-CREATE POLICY "Students can see projects for their institution"
-ON public.projects FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Student' AND
-    institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
+-- 1. Enable RLS
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 
--- 3. All Actions: Admins and Faculty can create, update, and delete projects for their own institution.
-CREATE POLICY "Admins/Faculty can manage all project data"
-ON public.projects FOR ALL
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-    institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-)
-WITH CHECK (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-    institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-);
+-- 2. Allow authenticated users to view projects from their own institution
+DROP POLICY IF EXISTS "Allow users to view projects in their institution" ON public.projects;
+CREATE POLICY "Allow users to view projects in their institution"
+ON public.projects
+FOR SELECT
+USING (institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()));
 
--- -----------------------------------------------------------------
--- Table: activities
--- -----------------------------------------------------------------
--- 1. Read: All authenticated users can read activities.
-CREATE POLICY "Allow all authenticated to read activities"
-ON public.activities FOR SELECT
-USING (auth.role() = 'authenticated');
-
--- 2. All Actions: Admins and Faculty can manage all activity data.
-CREATE POLICY "Admins/Faculty can manage activities"
-ON public.activities FOR ALL
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty')
-)
-WITH CHECK (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty')
-);
+-- 3. Allow faculty/admins to manage projects in their institution
+DROP POLICY IF EXISTS "Allow faculty and admin to manage projects" ON public.projects;
+CREATE POLICY "Allow faculty and admin to manage projects"
+ON public.projects
+FOR ALL
+USING (((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())) OR ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin'))
+WITH CHECK (((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())) OR ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin'));
 
 
 -- -----------------------------------------------------------------
--- Table: student_evaluations
+-- Table: evaluations & activity_statuses (assuming these exist)
 -- -----------------------------------------------------------------
--- 1. Read: Faculty/Admins can read evaluations of students in their institution.
-CREATE POLICY "Faculty/Admins can read evaluations in their institution"
-ON public.student_evaluations FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-    )
-);
+-- Note: These tables do not exist in the provided schema, so policies are commented out.
+-- If you create them, you can uncomment and adapt these policies.
 
--- 2. Read: Students can read their own evaluations.
-CREATE POLICY "Students can read their own evaluations"
-ON public.student_evaluations FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Student' AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.userId = auth.uid()
-    )
-);
+-- ALTER TABLE public.evaluations ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.activity_statuses ENABLE ROW LEVEL SECURITY;
 
--- 3. Insert: Faculty can create evaluations for students in their institution.
-CREATE POLICY "Faculty can create evaluations for their institution"
-ON public.student_evaluations FOR INSERT
-WITH CHECK (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-    )
-);
+-- Allow faculty/admins to manage evaluations in their institution
+-- CREATE POLICY "Allow faculty and admin to manage evaluations"
+-- ON public.evaluations
+-- FOR ALL
+-- USING (
+--   (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin' OR
+--   (
+--     (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
+--     studentId IN (SELECT id FROM public.students WHERE institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()))
+--   )
+-- );
 
--- 4. Update: Faculty can update evaluations they created.
-CREATE POLICY "Faculty can update evaluations they created"
-ON public.student_evaluations FOR UPDATE
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
-    evaluatorId = auth.uid()
-);
+-- Allow students to view their own evaluations
+-- CREATE POLICY "Allow student to view their own evaluations"
+-- ON public.evaluations
+-- FOR SELECT
+-- USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
 
--- -----------------------------------------------------------------
--- Table: activity_statuses
--- -----------------------------------------------------------------
--- 1. Read: Faculty/Admins can read statuses of students in their institution.
-CREATE POLICY "Faculty/Admins can read statuses in their institution"
-ON public.activity_statuses FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty') AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-    )
-);
+-- Allow faculty/admins to manage activity statuses
+-- CREATE POLICY "Allow faculty and admin to manage activity statuses"
+-- ON public.activity_statuses
+-- FOR ALL
+-- USING (
+--   (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Admin' OR
+--   (
+--     (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
+--     studentId IN (SELECT id FROM public.students WHERE institution = (SELECT institution FROM public.profiles WHERE id = auth.uid()))
+--   )
+-- );
 
--- 2. Read: Students can read their own statuses.
-CREATE POLICY "Students can read their own statuses"
-ON public.activity_statuses FOR SELECT
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Student' AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.userId = auth.uid()
-    )
-);
+-- Allow students to view their own activity statuses
+-- CREATE POLICY "Allow student to view their own activity statuses"
+-- ON public.activity_statuses
+-- FOR SELECT
+-- USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
 
--- 3. All Actions: Faculty can create/update statuses for students in their institution.
-CREATE POLICY "Faculty can create/update statuses for their institution"
-ON public.activity_statuses FOR ALL
-USING (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-    )
-)
-WITH CHECK (
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty' AND
-    EXISTS (
-        SELECT 1 FROM public.students s
-        WHERE s.id = studentId AND s.institution = (SELECT institution FROM public.profiles WHERE id = auth.uid())
-    )
-);
 
 -- =================================================================
--- SEED DATA
+-- Sample Data Insertion
 -- =================================================================
 
--- Truncate tables to start fresh before inserting.
--- Use TRUNCATE ... RESTART IDENTITY to reset auto-incrementing IDs.
-TRUNCATE public.students, public.projects, public.activities, public.student_evaluations, public.activity_statuses RESTART IDENTITY CASCADE;
+-- -----------------------------------------------------------------
+-- Clear existing data to prevent duplicates on re-run
+-- -----------------------------------------------------------------
+TRUNCATE TABLE public.students, public.projects RESTART IDENTITY CASCADE;
 
--- Insert Sample Students for 'School of Planning and Architecture, Vijayawada'
-INSERT INTO public.students (rollNo, name, institution, department, academicYear, session, semester) VALUES
-('210101', 'Aarav Sharma', 'School of Planning and Architecture, Vijayawada', 'Architecture', '2024-2025', 'Odd', '1'),
-('210102', 'Aditi Rao', 'School of Planning and Architecture, Vijayawada', 'Architecture', '2024-2025', 'Odd', '1'),
-('210103', 'Rohan Verma', 'School of Planning and Architecture, Vijayawada', 'Architecture', '2024-2025', 'Odd', '1'),
-('210104', 'Priya Singh', 'School of Planning and Architecture, Vijayawada', 'Architecture', '2024-2025', 'Odd', '1'),
-('210105', 'Vikram Kumar', 'School of Planning and Architecture, Vijayawada', 'Architecture', '2024-2025', 'Odd', '1');
+-- -----------------------------------------------------------------
+-- Insert Sample Students for 'Crescent School of Architecture'
+-- -----------------------------------------------------------------
+INSERT INTO public.students (rollNo, name, institution, academicYear, session, semester, department) VALUES
+('CS001', 'Aarav Sharma', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS002', 'Aditi Verma', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS003', 'Rohan Gupta', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS004', 'Priya Singh', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS005', 'Vikram Kumar', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS006', 'Sneha Reddy', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS007', 'Arjun Mehta', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS008', 'Diya Patel', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS009', 'Karan Joshi', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch'),
+('CS010', 'Neha Desai', 'Crescent School of Architecture', '2024-2025', 'Odd', '5', 'B.Arch');
 
--- Insert Sample Project for 'School of Planning and Architecture, Vijayawada'
-INSERT INTO public.projects (title, description, institution, academicYear, session, semester, activities, "allActivities") VALUES
+
+-- -----------------------------------------------------------------
+-- Insert Sample Project with Activities
+-- -----------------------------------------------------------------
+-- Note: The JSONB columns `activities` and `allActivities` will be populated with sample data.
+
+INSERT INTO public.projects (title, description, institution, academicYear, session, semester, activities, allActivities)
+VALUES
 (
-    'Sustainable Community Housing',
-    'Design a sustainable housing community for 100 families, focusing on eco-friendly materials, renewable energy, and community spaces.',
-    'School of Planning and Architecture, Vijayawada',
+    'Sustainable Urban Housing',
+    'A design project focusing on the development of a multi-family housing complex in a dense urban environment, with a strong emphasis on sustainability, community living, and innovative construction techniques. Students will explore concepts of passive design, renewable energy, and local materials.',
+    'Crescent School of Architecture',
     '2024-2025',
     'Odd',
-    '1',
-    '[]'::jsonb, -- Start with empty and add activities below
-    '[]'::jsonb
-);
-
--- Insert Sample Activities and link them to the project
--- NOTE: We will insert activities first, then update the project with their JSON representations.
-
--- Activity 1: Site Analysis
-INSERT INTO public.activities (name, description, weightage, "templateName", criteria) VALUES
-(
-    'Site Analysis and Conceptualisation',
-    'Conduct a thorough analysis of the provided site, including climate, topography, and context. Develop initial design concepts based on findings.',
-    30,
-    'Site Analysis',
+    '5',
+    -- `activities` column (JSONB)
     '[
         {
-            "id": "c1",
-            "text": "Site Documentation & Analysis",
-            "subText": "- Completeness of site data collection\n- Clarity of graphical representation\n- Depth of analysis (climate, context, etc.)",
-            "weightage": 40,
-            "bloomsLevel": "Analyze",
-            "levelDescriptions": {
-                "el1": "Exceptional detail in documentation; insightful analysis leading to clear design drivers.",
-                "el2": "Thorough documentation and strong analysis of site factors.",
-                "el3": "Good documentation, with most relevant site factors analyzed.",
-                "el4": "Basic documentation is present, but analysis is superficial.",
-                "el5": "Incomplete documentation and minimal analysis.",
-                "el6": "No site analysis provided."
-            }
+            "id": "act_101",
+            "name": "Site Analysis & Case Study",
+            "description": "Comprehensive analysis of the provided site including climatic conditions, topography, and context. Research and presentation of two relevant case studies of sustainable housing.",
+            "weightage": 20,
+            "criteria": [
+                {
+                    "id": "crit_101_1",
+                    "text": "Site Data Collection and Representation",
+                    "subText": "- Accuracy and completeness of data collected (climate, topography, context)\\n- Clarity and effectiveness of graphical representation",
+                    "weightage": 40,
+                    "bloomsLevel": "Analyze",
+                    "levelDescriptions": {
+                        "el1": "Exceptional detail and highly effective visual communication.",
+                        "el2": "Comprehensive data with clear and well-organized graphics.",
+                        "el3": "Most relevant data collected, graphics are understandable.",
+                        "el4": "Sufficient data but representation is somewhat unclear.",
+                        "el5": "Incomplete data or confusing representation.",
+                        "el6": "Minimal or no data collected."
+                    }
+                },
+                {
+                    "id": "crit_101_2",
+                    "text": "Case Study Analysis",
+                    "subText": "- Depth of analysis of selected case studies\\n- Relevance of case studies to the project brief",
+                    "weightage": 60,
+                    "bloomsLevel": "Evaluate",
+                    "levelDescriptions": {
+                        "el1": "Deep critical insights and highly relevant precedents.",
+                        "el2": "Thorough analysis with strong connections to the project.",
+                        "el3": "Good analysis of relevant case studies.",
+                        "el4": "Superficial analysis or less relevant case studies.",
+                        "el5": "Poor analysis with little relevance.",
+                        "el6": "No case studies presented."
+                    }
+                }
+            ]
         },
         {
-            "id": "c2",
-            "text": "Conceptual Development",
-            "subText": "- Originality and creativity of concept\n- Responsiveness to site analysis\n- Clarity of conceptual diagrams",
-            "weightage": 60,
-            "bloomsLevel": "Create",
-            "levelDescriptions": {
-                "el1": "Highly innovative concept that creatively solves site challenges and opportunities.",
-                "el2": "Strong, well-reasoned concept directly derived from site analysis.",
-                "el3": "A clear concept is presented, though connection to analysis could be stronger.",
-                "el4": "Concept is generic and not well-integrated with site specifics.",
-                "el5": "Concept is weak or not clearly articulated.",
-                "el6": "No concept presented."
-            }
+            "id": "act_102",
+            "name": "Conceptual Design & Zoning",
+            "description": "Development of initial design concepts, massing strategies, and functional zoning based on the site analysis and project requirements.",
+            "weightage": 30,
+            "criteria": [
+                {
+                    "id": "crit_102_1",
+                    "text": "Design Concept Originality and Clarity",
+                    "subText": "- Innovation and creativity of the core design idea\\n- Coherence and clarity of the conceptual narrative",
+                    "weightage": 50,
+                    "bloomsLevel": "Create",
+                    "levelDescriptions": {
+                        "el1": "Highly innovative and compelling concept, exceptionally clear.",
+                        "el2": "Creative and strong concept, well-articulated.",
+                        "el3": "Clear concept that addresses the brief.",
+                        "el4": "Concept is generic or not clearly explained.",
+                        "el5": "Weak or confusing concept.",
+                        "el6": "No clear concept presented."
+                    }
+                },
+                {
+                    "id": "crit_102_2",
+                    "text": "Zoning and Massing Strategy",
+                    "subText": "- Effectiveness of spatial organization and functional relationships\\n- Response of massing to site context and climate",
+                    "weightage": 50,
+                    "bloomsLevel": "Apply",
+                    "levelDescriptions": {
+                        "el1": "Masterful zoning and massing that enhances the concept and site.",
+                        "el2": "Effective and thoughtful zoning with good site response.",
+                        "el3": "Logical zoning and appropriate massing.",
+                        "el4": "Functional but uninspired zoning, or weak site response.",
+                        "el5": "Illogical zoning or inappropriate massing.",
+                        "el6": "No zoning or massing strategy evident."
+                    }
+                }
+            ]
+        },
+        {
+            "id": "act_103",
+            "name": "Final Design & Presentation",
+            "description": "Detailed design development including floor plans, sections, elevations, and 3D views. Final presentation including rendered views and a physical model.",
+            "weightage": 50,
+            "criteria": [
+                {
+                    "id": "crit_103_1",
+                    "text": "Architectural Resolution and Detailing",
+                    "subText": "- Quality of spatial design and architectural expression\\n- Integration of sustainable strategies into the design",
+                    "weightage": 60,
+                    "bloomsLevel": "Create",
+                    "levelDescriptions": {
+                        "el1": "Exceptional design resolution with thoughtful, integrated details.",
+                        "el2": "High-quality design with well-considered detailing.",
+                        "el3": "Good design resolution that meets project requirements.",
+                        "el4": "Design is resolved but lacks depth or has some inconsistencies.",
+                        "el5": "Poorly resolved design with significant flaws.",
+                        "el6": "Incomplete or unresolved design."
+                    }
+                },
+                {
+                    "id": "crit_103_2",
+                    "text": "Presentation and Communication",
+                    "subText": "- Quality of drawings (plans, sections, elevations)\\n- Clarity of verbal presentation and visual aids",
+                    "weightage": 40,
+                    "bloomsLevel": "Understand",
+                    "levelDescriptions": {
+                        "el1": "Outstanding, professional-level presentation.",
+                        "el2": "Clear, compelling, and well-executed presentation.",
+                        "el3": "Good presentation with clear communication.",
+                        "el4": "Adequate presentation but with some clarity issues.",
+                        "el5": "Poorly executed or confusing presentation.",
+                        "el6": "No presentation."
+                    }
+                }
+            ]
         }
-    ]'::jsonb
-);
-
--- Activity 2: Design Development
-INSERT INTO public.activities (name, description, weightage, "templateName", criteria) VALUES
-(
-    'Schematic Design and Development',
-    'Develop the chosen concept into a schematic design, including floor plans, sections, and elevations. Focus on spatial organization and form.',
-    40,
-    'Design Development',
+    ]',
+    -- `allActivities` column (JSONB) - can be same as activities for initial seed
     '[
         {
-            "id": "c3",
-            "text": "Spatial Planning and Organization",
-            "subText": "- Efficiency and functionality of layouts\n- Quality of indoor and outdoor spaces\n- Circulation and accessibility",
-            "weightage": 50,
-            "bloomsLevel": "Apply",
-            "levelDescriptions": {
-                "el1": "Layouts are highly functional, innovative, and create exceptional spatial experiences.",
-                "el2": "Well-organized and efficient layouts with good spatial quality.",
-                "el3": "Functional layouts, but some areas could be improved for efficiency or experience.",
-                "el4": "Layouts have functional issues or poor spatial organization.",
-                "el5": "Layouts are confusing and poorly planned.",
-                "el6": "No spatial planning presented."
-            }
+            "id": "act_101",
+            "name": "Site Analysis & Case Study",
+            "description": "Comprehensive analysis of the provided site including climatic conditions, topography, and context. Research and presentation of two relevant case studies of sustainable housing.",
+            "weightage": 20,
+            "criteria": [
+                {
+                    "id": "crit_101_1",
+                    "text": "Site Data Collection and Representation",
+                    "subText": "- Accuracy and completeness of data collected (climate, topography, context)\\n- Clarity and effectiveness of graphical representation",
+                    "weightage": 40,
+                    "bloomsLevel": "Analyze",
+                    "levelDescriptions": {
+                        "el1": "Exceptional detail and highly effective visual communication.",
+                        "el2": "Comprehensive data with clear and well-organized graphics.",
+                        "el3": "Most relevant data collected, graphics are understandable.",
+                        "el4": "Sufficient data but representation is somewhat unclear.",
+                        "el5": "Incomplete data or confusing representation.",
+                        "el6": "Minimal or no data collected."
+                    }
+                },
+                {
+                    "id": "crit_101_2",
+                    "text": "Case Study Analysis",
+                    "subText": "- Depth of analysis of selected case studies\\n- Relevance of case studies to the project brief",
+                    "weightage": 60,
+                    "bloomsLevel": "Evaluate",
+                    "levelDescriptions": {
+                        "el1": "Deep critical insights and highly relevant precedents.",
+                        "el2": "Thorough analysis with strong connections to the project.",
+                        "el3": "Good analysis of relevant case studies.",
+                        "el4": "Superficial analysis or less relevant case studies.",
+                        "el5": "Poor analysis with little relevance.",
+                        "el6": "No case studies presented."
+                    }
+                }
+            ]
         },
         {
-            "id": "c4",
-            "text": "Architectural Form and Expression",
-            "subText": "- Coherence of architectural language\n- Aesthetic quality and visual impact\n- Massing and composition",
-            "weightage": 50,
-            "bloomsLevel": "Create",
-            "levelDescriptions": {
-                "el1": "A compelling and well-resolved architectural form that is both beautiful and meaningful.",
-                "el2": "Strong and coherent architectural expression.",
-                "el3": "Aesthetic is pleasant but may lack a strong conceptual basis.",
-                "el4": "Form is unresolved or aesthetically weak.",
-                "el5": "Poorly considered form and composition.",
-                "el6": "No design form presented."
-            }
-        }
-    ]'::jsonb
-);
-
-
--- Activity 3: Final Presentation
-INSERT INTO public.activities (name, description, weightage, "templateName", criteria) VALUES
-(
-    'Final Presentation and Jury',
-    'Prepare a comprehensive presentation of the final design, including drawings, models, and a verbal explanation for a jury.',
-    30,
-    'Final Presentation',
-    '[
-        {
-            "id": "c5",
-            "text": "Graphical Communication",
-            "subText": "- Quality and clarity of drawings\n- Completeness of the presentation set\n- Visual storytelling and layout",
-            "weightage": 50,
-            "bloomsLevel": "Understand",
-            "levelDescriptions": {
-                "el1": "Exceptional and professional-level graphical presentation; communicates the project with outstanding clarity and aesthetic.",
-                "el2": "High-quality graphics that clearly communicate the design intent.",
-                "el3": "Drawings are clear and all required information is present.",
-                "el4": "Graphics are understandable but lack professional polish or are incomplete.",
-                "el5": "Poor quality graphics that are difficult to understand.",
-                "el6": "No graphical presentation."
-            }
+            "id": "act_102",
+            "name": "Conceptual Design & Zoning",
+            "description": "Development of initial design concepts, massing strategies, and functional zoning based on the site analysis and project requirements.",
+            "weightage": 30,
+            "criteria": [
+                {
+                    "id": "crit_102_1",
+                    "text": "Design Concept Originality and Clarity",
+                    "subText": "- Innovation and creativity of the core design idea\\n- Coherence and clarity of the conceptual narrative",
+                    "weightage": 50,
+                    "bloomsLevel": "Create",
+                    "levelDescriptions": {
+                        "el1": "Highly innovative and compelling concept, exceptionally clear.",
+                        "el2": "Creative and strong concept, well-articulated.",
+                        "el3": "Clear concept that addresses the brief.",
+                        "el4": "Concept is generic or not clearly explained.",
+                        "el5": "Weak or confusing concept.",
+                        "el6": "No clear concept presented."
+                    }
+                },
+                {
+                    "id": "crit_102_2",
+                    "text": "Zoning and Massing Strategy",
+                    "subText": "- Effectiveness of spatial organization and functional relationships\\n- Response of massing to site context and climate",
+                    "weightage": 50,
+                    "bloomsLevel": "Apply",
+                    "levelDescriptions": {
+                        "el1": "Masterful zoning and massing that enhances the concept and site.",
+                        "el2": "Effective and thoughtful zoning with good site response.",
+                        "el3": "Logical zoning and appropriate massing.",
+                        "el4": "Functional but uninspired zoning, or weak site response.",
+                        "el5": "Illogical zoning or inappropriate massing.",
+                        "el6": "No zoning or massing strategy evident."
+                    }
+                }
+            ]
         },
         {
-            "id": "c6",
-            "text": "Verbal Presentation and Defense",
-            "subText": "- Clarity and confidence in communication\n- Ability to articulate design decisions\n- Responsiveness to questions and critique",
+            "id": "act_103",
+            "name": "Final Design & Presentation",
+            "description": "Detailed design development including floor plans, sections, elevations, and 3D views. Final presentation including rendered views and a physical model.",
             "weightage": 50,
-            "bloomsLevel": "Evaluate",
-            "levelDescriptions": {
-                "el1": "Articulate, confident, and persuasive presentation; provides insightful responses to questions.",
-                "el2": "Clear and confident presentation with solid justification for design choices.",
-                "el3": "Presentation is clear, but could be more confident or articulate.",
-                "el4": "Struggles to articulate design ideas or answer questions effectively.",
-                "el5": "Presentation is unclear and disorganized.",
-                "el6": "Did not present."
-            }
+            "criteria": [
+                {
+                    "id": "crit_103_1",
+                    "text": "Architectural Resolution and Detailing",
+                    "subText": "- Quality of spatial design and architectural expression\\n- Integration of sustainable strategies into the design",
+                    "weightage": 60,
+                    "bloomsLevel": "Create",
+                    "levelDescriptions": {
+                        "el1": "Exceptional design resolution with thoughtful, integrated details.",
+                        "el2": "High-quality design with well-considered detailing.",
+                        "el3": "Good design resolution that meets project requirements.",
+                        "el4": "Design is resolved but lacks depth or has some inconsistencies.",
+                        "el5": "Poorly resolved design with significant flaws.",
+                        "el6": "Incomplete or unresolved design."
+                    }
+                },
+                {
+                    "id": "crit_103_2",
+                    "text": "Presentation and Communication",
+                    "subText": "- Quality of drawings (plans, sections, elevations)\\n- Clarity of verbal presentation and visual aids",
+                    "weightage": 40,
+                    "bloomsLevel": "Understand",
+                    "levelDescriptions": {
+                        "el1": "Outstanding, professional-level presentation.",
+                        "el2": "Clear, compelling, and well-executed presentation.",
+                        "el3": "Good presentation with clear communication.",
+                        "el4": "Adequate presentation but with some clarity issues.",
+                        "el5": "Poorly executed or confusing presentation.",
+                        "el6": "No presentation."
+                    }
+                }
+            ]
         }
-    ]'::jsonb
+    ]'
 );
-
--- Now, update the project with the JSON representation of the activities
--- Assuming the activities got IDs 1, 2, 3 and project got ID 1
-UPDATE public.projects
-SET
-    activities = (
-        SELECT jsonb_agg(act)
-        FROM (
-            SELECT id::text, name, description, weightage, "templateName", criteria
-            FROM public.activities
-            WHERE id IN (1, 2, 3)
-            ORDER BY id
-        ) act
-    ),
-    "allActivities" = (
-        SELECT jsonb_agg(act)
-        FROM (
-            SELECT id::text, name, description, weightage, "templateName", criteria
-            FROM public.activities
-            WHERE id IN (1, 2, 3)
-            ORDER BY id
-        ) act
-    )
-WHERE id = 1;
-
-
--- Insert Sample Students for 'Dept. of Architecture, National Institute of Technology, Patna'
-INSERT INTO public.students (rollNo, name, institution, department, academicYear, session, semester) VALUES
-('BR01-01', 'Arjun Singh', 'Dept. of Architecture, National Institute of Technology, Patna', 'Architecture', '2024-2025', 'Odd', '3'),
-('BR01-02', 'Meera Gupta', 'Dept. of Architecture, National Institute of Technology, Patna', 'Architecture', '2024-2025', 'Odd', '3');
-
-
--- Insert Sample Project for 'Dept. of Architecture, National Institute of Technology, Patna'
-INSERT INTO public.projects (title, description, institution, academicYear, session, semester, activities, "allActivities") VALUES
-(
-    'Urban Intervention Project',
-    'Identify a problematic urban space in Patna and propose an architectural intervention to revitalize it.',
-    'Dept. of Architecture, National Institute of Technology, Patna',
-    '2024-2025',
-    'Odd',
-    '3',
-    '[]'::jsonb,
-    '[]'::jsonb
-);
-
--- Activity 4 for the second project
-INSERT INTO public.activities (name, description, weightage, "templateName", criteria) VALUES
-(
-    'Urban Study and Problem Identification',
-    'Research and document an urban area in Patna, identifying key challenges and opportunities for intervention.',
-    100,
-    'Urban Study',
-    '[
-        {
-            "id": "c7",
-            "text": "Problem Identification",
-            "subText": "- Clarity of the identified urban issue.\n- Depth of research and supporting data.",
-            "weightage": 50,
-            "bloomsLevel": "Analyze",
-            "levelDescriptions": {
-                "el1": "Identifies a critical urban issue with profound insight and robust data backing.",
-                "el2": "Clearly identifies a significant urban issue with good supporting research.",
-                "el3": "Identifies a relevant urban issue, but research could be deeper.",
-                "el4": "The identified issue is generic or lacks clear focus.",
-                "el5": "Fails to identify a clear urban problem.",
-                "el6": "No submission."
-            }
-        },
-        {
-            "id": "c8",
-            "text": "Documentation of Context",
-            "subText": "- Quality of maps, photos, and diagrams.\n- Analysis of social, economic, and physical context.",
-            "weightage": 50,
-            "bloomsLevel": "Understand",
-            "levelDescriptions": {
-                "el1": "Exceptional documentation that provides a holistic understanding of the urban context.",
-                "el2": "Thorough and clear documentation of the site and its surroundings.",
-                "el3": "Good documentation, covering most necessary aspects.",
-                "el4": "Basic documentation with some gaps in information.",
-                "el5": "Incomplete or unclear documentation.",
-                "el6": "No submission."
-            }
-        }
-    ]'::jsonb
-);
-
--- Update the second project with its activity
-UPDATE public.projects
-SET
-    activities = (
-        SELECT jsonb_agg(act)
-        FROM (
-            SELECT id::text, name, description, weightage, "templateName", criteria
-            FROM public.activities
-            WHERE id IN (4)
-        ) act
-    ),
-    "allActivities" = (
-        SELECT jsonb_agg(act)
-        FROM (
-            SELECT id::text, name, description, weightage, "templateName", criteria
-            FROM public.activities
-            WHERE id IN (4)
-        ) act
-    )
-WHERE id = 2;
-
-
--- Insert sample evaluation data for one student in the first project
-INSERT INTO public.student_evaluations (studentId, activityId, criteriaEvaluations, overallComment, evaluatorId, totalScore) VALUES
-(1, 1, '[{"score": 4, "criteriaId": "c1", "evaluationLevelId": "el2"}, {"score": 3, "criteriaId": "c2", "evaluationLevelId": "el3"}]'::jsonb, 'Aarav has done a good job on the site analysis, showing a strong grasp of the contextual factors. The concept is clear but could be pushed further to be more innovative. A solid start to the project.', null, 70.00),
-(1, 2, '[{"score": 4, "criteriaId": "c3", "evaluationLevelId": "el2"}, {"score": 4, "criteriaId": "c4", "evaluationLevelId": "el2"}]'::jsonb, 'Excellent development in the schematic design phase. The spatial planning is efficient, and the architectural form is coherent and strong. Keep up the great work.', null, 80.00);
-
-INSERT INTO public.activity_statuses (studentId, activityId, status, totalScore) VALUES
-(1, 1, 'Completed', 70.00),
-(1, 2, 'Completed', 80.00),
-(1, 3, 'In Progress', null),
-(2, 1, 'Pending', null),
-(2, 2, 'Pending', null),
-(2, 3, 'Pending', null);
