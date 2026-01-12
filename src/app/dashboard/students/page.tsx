@@ -140,13 +140,15 @@ export default function StudentListPage() {
 
   const effectiveInstitution = role === 'Admin' ? institution : user?.institution;
   
-  const fetchStudents = useCallback(async (signal: AbortSignal) => {
+  const fetchStudents = useCallback(async () => {
     if (!filtersSet || !effectiveInstitution) {
         setStudents([]);
         return;
     };
-
     setLoading(true);
+    const controller = new AbortController();
+    const signal = controller.signal;
+
     let query = supabase
         .from('students')
         .select('*')
@@ -168,6 +170,7 @@ export default function StudentListPage() {
         setStudents(data as Student[]);
     }
     setLoading(false);
+    return () => controller.abort();
   }, [academicYear, session, semester, effectiveInstitution, filtersSet, supabase, toast]);
 
   useEffect(() => {
@@ -177,10 +180,13 @@ export default function StudentListPage() {
   }, [role, router]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchStudents(controller.signal);
-    return () => controller.abort();
-  }, [academicYear, session, semester, effectiveInstitution, filtersSet]);
+    const abort = fetchStudents();
+    return () => {
+      if (typeof abort === 'function') {
+        abort();
+      }
+    };
+  }, [fetchStudents]);
 
   if (role !== 'Admin' && role !== 'Faculty') {
     return <div className="p-4">Access Denied. You must be an Admin or Faculty to view this page.</div>;
@@ -188,21 +194,23 @@ export default function StudentListPage() {
   if (!user) return null;
 
   const handleAddStudent = async (newStudentData: { name: string, rollNo: string }) => {
-    if (!filtersSet || !effectiveInstitution) return;
+    if (!filtersSet || !effectiveInstitution) {
+       toast({ title: "Filters Not Set", description: "Please ensure all filters are selected before adding a student.", variant: "destructive" });
+       return;
+    }
     const { error } = await supabase.from('students').insert([{
         ...newStudentData,
         academicYear,
         session,
         semester,
-        institution: effectiveInstitution,
+        institution: effectiveInstitution, // Explicitly pass institution
     }]);
 
     if (error) {
         toast({ title: "Error", description: `Could not add student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student added successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
+        fetchStudents();
     }
   };
   
@@ -212,8 +220,7 @@ export default function StudentListPage() {
         toast({ title: "Error", description: `Could not update student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student updated successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
+        fetchStudents();
     }
     setStudentToEdit(null);
   };
@@ -224,8 +231,7 @@ export default function StudentListPage() {
         toast({ title: "Error", description: `Could not remove student. ${error.message}`, variant: "destructive" });
     } else {
         toast({ title: "Success", description: "Student removed successfully." });
-        const controller = new AbortController();
-        fetchStudents(controller.signal);
+        fetchStudents();
     }
     setStudentToRemove(null);
   };
@@ -302,8 +308,7 @@ export default function StudentListPage() {
              toast({ title: "Import Error", description: `Failed to import students. ${error.message}`, variant: "destructive" });
         } else {
              toast({ title: "Import Successful", description: `Student data has been imported/updated.` });
-             const controller = new AbortController();
-             fetchStudents(controller.signal);
+             fetchStudents();
         }
     };
 
