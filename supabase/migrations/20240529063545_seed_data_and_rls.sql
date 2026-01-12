@@ -50,7 +50,7 @@ DROP POLICY IF EXISTS "Allow student to view their own record" ON public.student
 CREATE POLICY "Allow student to view their own record"
 ON public.students
 FOR SELECT
-USING (userId = auth.uid());
+USING ("userId" = auth.uid());
 
 -- 4. Allow Admins to manage all student records
 DROP POLICY IF EXISTS "Allow admin full access to students" ON public.students;
@@ -98,8 +98,8 @@ WITH CHECK (((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'Faculty
 
 -- ALTER TABLE public.evaluations ENABLE ROW LEVEL SECURITY;
 -- CREATE POLICY "Allow faculty/admin access to evaluations" ON public.evaluations FOR ALL USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty'));
--- CREATE POLICY "Allow student to view own evaluations" ON public.evaluations FOR SELECT USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
+-- CREATE POLICY "Allow student to view own evaluations" ON public.evaluations FOR SELECT USING ("studentId" IN (SELECT id FROM public.students WHERE "userId" = auth.uid()));
 
 -- ALTER TABLE public.activity_statuses ENABLE ROW LEVEL SECURITY;
 -- CREATE POLICY "Allow faculty/admin access to statuses" ON public.activity_statuses FOR ALL USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('Admin', 'Faculty'));
--- CREATE POLICY "Allow student to view own statuses" ON public.activity_statuses FOR SELECT USING (studentId IN (SELECT id FROM public.students WHERE userId = auth.uid()));
+-- CREATE POLICY "Allow student to view own statuses" ON public.activity_statuses FOR SELECT USING ("studentId" IN (SELECT id FROM public.students WHERE "userId" = auth.uid()));
