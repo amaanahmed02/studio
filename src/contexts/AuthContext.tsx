@@ -40,34 +40,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .eq('id', supabaseUser.id)
       .single();
 
-    if (error && error.code !== 'PGRST116') { // PGRST116: single() found no rows
+    if (error) {
       console.error('Error fetching user profile:', error);
+      // Log out the user if the profile is missing, as the app cannot function correctly.
+      await supabase.auth.signOut();
       return null;
     }
     
-    if (profile) {
-      return {
-        id: supabaseUser.id,
-        email: supabaseUser.email || null,
-        name: profile.name || supabaseUser.email,
-        role: profile.role,
-        institution: profile.institution,
-        department: profile.department,
-        academicYear: profile.academicYear,
-        session: profile.session,
-        semester: profile.semester
-      };
-    }
-
-    // Fallback if profile is not yet created - institution will come from JWT
-    const institutionFromClaim = supabaseUser.user_metadata?.institution;
-
     return {
-        id: supabaseUser.id,
-        email: supabaseUser.email || null,
-        name: supabaseUser.user_metadata?.name || supabaseUser.email,
-        role: (supabaseUser.user_metadata?.user_role as UserRole) || 'Student',
-        institution: institutionFromClaim,
+      id: profile.id,
+      email: profile.email,
+      name: profile.name,
+      role: profile.role,
+      institution: profile.institution,
+      department: profile.department,
+      academicYear: profile.academicYear,
+      session: profile.session,
+      semester: profile.semester
     };
   }, [supabase]);
 
@@ -78,6 +67,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (session?.user) {
         const userProfile = await fetchUserProfile(session.user);
         setUser(userProfile);
+        if(!userProfile){
+           // If profile fetch fails and logs user out, redirect to login
+           router.push('/login');
+        }
       } else {
         setUser(null);
       }
@@ -87,7 +80,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [supabase, fetchUserProfile]);
+  }, [supabase, fetchUserProfile, router]);
 
   const signup = useCallback(async (userData: SignupData) => {
     const { email, password, name, role, institution, department, registerNumber } = userData;
@@ -102,7 +95,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       options: {
         data: {
           name: name,
-          user_role: role,
+          user_role: role, // This is used by the get_my_role() function in SQL
           institution: institution,
         }
       }
@@ -125,7 +118,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (profileError) {
       console.error("Profile creation failed:", profileError.message);
-      throw new Error("Failed to create your user profile after signup. Please contact support.");
+      // Attempt to clean up the created user in auth.users if profile creation fails
+      await supabase.auth.admin.deleteUser(userId);
+      throw new Error("Failed to create your user profile after signup. Please try again.");
     }
 
     if (role === 'Student') {
@@ -144,15 +139,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }
     
+    toast({
+        title: "Signup Successful",
+        description: "Please log in with your new credentials.",
+    });
     router.push('/login');
-  }, [supabase, router]);
+  }, [supabase, router, toast]);
 
   const login = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    // Let the onAuthStateChange listener handle the redirect
+    // Let the onAuthStateChange listener handle the user state and redirection
   }, [supabase]);
 
   const logout = useCallback(async () => {
