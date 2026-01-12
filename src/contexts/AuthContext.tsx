@@ -64,14 +64,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setIsLoading(true);
-      if (event === 'SIGNED_IN' && session?.user) {
+      if (session?.user) {
         const userProfile = await fetchUserProfile(session.user);
         setUser(userProfile);
         if(!userProfile){
            // If profile fetch fails and logs user out, redirect to login
            router.push('/login');
-        } else {
-           router.push('/dashboard');
         }
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
@@ -119,6 +117,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (authError || !authData.user) {
       throw new Error(authError?.message || "An unexpected error occurred during signup.");
     }
+
+    if (role === 'Student' && registerNumber) {
+        const { error: studentInsertError } = await supabase
+            .from('students')
+            .insert({
+                userId: authData.user.id,
+                email: email,
+                name: name,
+                rollNo: registerNumber,
+                institution: institution,
+                department: department,
+                // These are placeholder, should be updated upon first login/selection
+                academicYear: '2024-2025',
+                session: 'Odd',
+                semester: '1'
+            });
+        
+        if (studentInsertError) {
+             console.error("Failed to create student record during signup:", studentInsertError);
+             // Even if this fails, we let the signup proceed. The profile exists.
+        }
+    }
     
     // After successful signup, log the user out so they can log back in
     // This ensures all JWT claims are correctly set on the first login.
@@ -134,12 +154,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [supabase, router, toast]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    // onAuthStateChange handles the rest (fetching profile, setting user, redirecting)
-  }, [supabase]);
+    // onAuthStateChange handles the rest (fetching profile, setting user)
+    // We explicitly redirect here to solve the "infinite loading" button issue.
+    router.push('/dashboard');
+  }, [supabase, router]);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
