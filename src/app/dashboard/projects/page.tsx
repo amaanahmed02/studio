@@ -150,11 +150,11 @@ export default function ProjectsPage() {
       query = query.eq('semester', semester);
 
       // Faculty sees projects for their institution, Admin sees all for the filters
-      if (role === 'Faculty') {
+      if (role === 'Faculty' && user.institution) {
         query = query.eq('institution', user.institution);
-      } else if (role === 'Admin') {
+      } else if (role === 'Admin' && institution) {
         query = query.eq('institution', institution);
-      } else if (role === 'Student') {
+      } else if (role === 'Student' && user.institution) {
          // Students see projects matching their assigned institution
          query = query.eq('institution', user.institution);
       }
@@ -183,6 +183,12 @@ export default function ProjectsPage() {
       return;
     }
     
+    const projectInstitution = role === 'Admin' ? institution : user.institution;
+    if (!projectInstitution) {
+      toast({ title: "Institution required", description: "An institution must be selected or assigned.", variant: "destructive" });
+      return;
+    }
+    
     const { data, error } = await supabase
       .from('projects')
       .insert([{
@@ -190,8 +196,9 @@ export default function ProjectsPage() {
         academicYear,
         session,
         semester,
-        institution: role === 'Admin' ? institution : user.institution,
+        institution: projectInstitution,
         activities: [],
+        allActivities: [],
       }])
       .select()
       .single();
