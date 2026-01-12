@@ -109,63 +109,60 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       password,
     });
 
-    // Handle auth errors (e.g., password too weak, user already exists)
     if (authError) {
       throw new Error(authError.message);
     }
     
     const { user: newAuthUser } = authData;
     
-    // If the user exists but is not confirmed, authData might still contain a user object.
-    // We proceed to create/update their profile information.
     if (newAuthUser) {
         // Step 2: Use `upsert` to create or update the profile. This is idempotent and prevents duplicates.
         const { error: profileError } = await supabase.from('profiles').upsert({
-            id: newAuthUser.id, // The user's UUID from the auth system
+            id: newAuthUser.id,
             email: email,
             name: name,
             role: role,
             institution: institution,
             department: department,
-            // Set default academic info
             academicYear: '2024-2025',
             session: 'Odd',
             semester: '1',
-        }, { onConflict: 'id' }); // `onConflict` ensures it updates if a profile with that ID already exists.
+        }, { onConflict: 'id' });
 
         if (profileError) {
-            // This indicates a database-level problem (e.g., RLS policy).
             throw new Error(`Failed to create user profile: ${profileError.message}`);
         }
 
         // Step 3: If the user is a student, also `upsert` their record in the students table.
         if (role === 'Student') {
+            if (!registerNumber) {
+                throw new Error("Register Number is required for student signup.");
+            }
             const { error: studentError } = await supabase.from('students').upsert({
-                userId: newAuthUser.id, // Foreign key to the auth user
+                userId: newAuthUser.id,
                 email: email,
                 name: name,
                 rollNo: registerNumber,
                 institution: institution,
                 department: department,
-                // Match defaults
                 academicYear: '2024-2025',
                 session: 'Odd',
                 semester: '1',
-            }, { onConflict: 'userId' }); // Use `userId` as the conflict target to prevent duplicates.
+            }, { onConflict: 'userId' });
 
             if (studentError) {
                 throw new Error(`Failed to create student record: ${studentError.message}`);
             }
         }
+    } else {
+        throw new Error("Could not create user in authentication system.");
     }
 
-    // Step 4: Show success message and redirect. The user must verify their email before they can log in.
     toast({
         title: "Signup Successful",
         description: "Please check your email to verify your account, then you can log in.",
     });
     
-    // Sign out the user to force them to log in after verification. This prevents a logged-in but unverified state.
     await supabase.auth.signOut();
     router.push('/login');
 
