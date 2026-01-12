@@ -180,7 +180,7 @@ export default function StudentListPage() {
     const controller = new AbortController();
     fetchStudents(controller.signal);
     return () => controller.abort();
-  }, [fetchStudents]);
+  }, [academicYear, session, semester, effectiveInstitution, filtersSet]);
 
   if (role !== 'Admin' && role !== 'Faculty') {
     return <div className="p-4">Access Denied. You must be an Admin or Faculty to view this page.</div>;
