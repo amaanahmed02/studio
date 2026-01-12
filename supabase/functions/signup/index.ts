@@ -12,17 +12,16 @@ Deno.serve(async (req) => {
   try {
     const { email, password, name, role, institution, department, registerNumber } = await req.json();
 
-    // 2. Create a standard Supabase client to sign up the user.
-    // This is necessary to get the authorization context from the original request.
+    // 2. Create a standard public Supabase client to sign up the user.
+    // This is the correct client to use for public-facing operations like signup.
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
+      Deno.env.get('SUPABASE_ANON_KEY') ?? ''
     );
     
-    // 3. Create the new user in Supabase Auth using the standard signUp method.
+    // 3. Create the new user in Supabase Auth.
     // This correctly handles password hashing and email verification flow.
-    // We add `data` to ensure we can control confirmation behavior if needed.
+    // By default, Supabase sends a confirmation email.
     const { data: { user }, error: authError } = await supabase.auth.signUp({
       email,
       password,
