@@ -3,17 +3,17 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getProjectById, getActivityById } from '@/data/mock';
 import type { Activity } from '@/types';
 import { evaluationLevels, bloomsLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Circle, FileDown } from 'lucide-react';
+import { Circle, FileDown, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { createClient } from '@/lib/supabase/client';
 
 export default function ManageRubricPage() {
   const params = useParams();
@@ -22,9 +22,11 @@ export default function ManageRubricPage() {
   const { role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const supabase = createClient();
 
-  const [activity, setActivity] = useState<Activity | undefined>(undefined);
+  const [activity, setActivity] = useState<Activity | null>(null);
   const [projectTitle, setProjectTitle] = useState<string>('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (role && role !== 'Admin' && role !== 'Faculty') {
@@ -33,13 +35,22 @@ export default function ManageRubricPage() {
   }, [role, router, projectId]);
   
   useEffect(() => {
-    const proj = getProjectById(projectId);
-    if (proj) {
-      setProjectTitle(proj.title);
-      const act = getActivityById(activityId);
-      setActivity(act);
-    }
-  }, [projectId, activityId]);
+    const fetchActivityData = async () => {
+        if (!activityId || !projectId) return;
+        setLoading(true);
+        const { data: activityData, error: activityError } = await supabase.from('activities').select('*').eq('id', activityId).single();
+        const { data: projectData, error: projectError } = await supabase.from('projects').select('title').eq('id', projectId).single();
+
+        if (activityError || projectError) {
+            toast({title: "Error", description: "Could not fetch activity or project data.", variant: "destructive"});
+        } else {
+            setActivity(activityData as Activity);
+            setProjectTitle(projectData.title);
+        }
+        setLoading(false);
+    };
+    fetchActivityData();
+  }, [projectId, activityId, supabase, toast]);
 
   const handleExportPdf = () => {
     if (!activity) {
@@ -117,6 +128,14 @@ export default function ManageRubricPage() {
     });
   };
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="ml-3">Loading rubric...</p>
+      </div>
+    );
+  }
 
   if (!activity) {
     return <div className="p-4 text-center">Activity not found or loading...</div>;

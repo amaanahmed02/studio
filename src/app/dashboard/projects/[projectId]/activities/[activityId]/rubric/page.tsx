@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { getProjectById, updateProjectActivity, getActivityById } from '@/data/mock';
 import type { Activity, Criteria } from '@/types';
 import { evaluationLevels, bloomsLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -12,13 +11,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableCaption } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { PlusCircle, Trash2, Save, Lock, Unlock, Edit, Circle, Check, AlertTriangle } from 'lucide-react';
+import { PlusCircle, Trash2, Save, Lock, Unlock, Edit, Circle, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { createClient } from '@/lib/supabase/client';
 
 
 export default function ManageRubricPage() {
@@ -28,12 +28,13 @@ export default function ManageRubricPage() {
   const { role } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const supabase = createClient();
 
   const [activity, setActivity] = useState<Activity | null>(null);
   const [projectTitle, setProjectTitle] = useState<string>('');
   const [isRubricLocked, setIsRubricLocked] = useState(false);
+  const [loading, setLoading] = useState(true);
   
-  // State for dialogs
   const [isAddOrEditFormOpen, setIsAddOrEditFormOpen] = useState(false);
   const [criterionToEdit, setCriterionToEdit] = useState<Criteria | null>(null);
   const [criteriaToRemove, setCriteriaToRemove] = useState<Criteria | null>(null);
@@ -47,16 +48,22 @@ export default function ManageRubricPage() {
   }, [role, router, projectId]);
   
   useEffect(() => {
-    const proj = getProjectById(projectId);
-    const act = getActivityById(activityId);
-    if (proj && act) {
-        setProjectTitle(proj.title);
-        // Deep copy for safe local mutations before saving
-        setActivity(JSON.parse(JSON.stringify(act)));
-    } else {
-        setActivity(null);
-    }
-  }, [projectId, activityId]);
+    const fetchActivityData = async () => {
+        if (!activityId || !projectId) return;
+        setLoading(true);
+        const { data: activityData, error: activityError } = await supabase.from('activities').select('*').eq('id', activityId).single();
+        const { data: projectData, error: projectError } = await supabase.from('projects').select('title').eq('id', projectId).single();
+
+        if (activityError || projectError) {
+            toast({title: "Error", description: "Could not fetch activity or project data.", variant: "destructive"});
+        } else {
+            setActivity(activityData as Activity);
+            setProjectTitle(projectData.title);
+        }
+        setLoading(false);
+    };
+    fetchActivityData();
+  }, [projectId, activityId, supabase, toast]);
 
   const handleOpenAddForm = () => {
     setCriterionToEdit(null);
@@ -88,18 +95,33 @@ export default function ManageRubricPage() {
     toast({ title: "Success", description: "Criterion removed." });
   };
   
-  const handleSaveChanges = () => {
-    if(activity){
-      if (totalWeightage !== 100) {
-        toast({ title: "Invalid Weightage", description: "Total weightage for all criteria must be exactly 100%.", variant: "destructive" });
-        return;
-      }
-      updateProjectActivity(projectId, activity, 'update');
-      toast({ title: "Changes Saved", description: "Rubric updated successfully." });
-      router.push(`/dashboard/projects/${projectId}`);
+  const handleSaveChanges = async () => {
+    if(!activity){
+      return;
+    }
+    if (totalWeightage !== 100) {
+      toast({ title: "Invalid Weightage", description: "Total weightage for all criteria must be exactly 100%.", variant: "destructive" });
+      return;
+    }
+    
+    const { error } = await supabase.from('activities').update({ criteria: activity.criteria }).eq('id', activity.id);
+
+    if (error) {
+        toast({ title: "Changes Not Saved", description: `Failed to update rubric: ${error.message}`, variant: "destructive" });
+    } else {
+        toast({ title: "Changes Saved", description: "Rubric updated successfully." });
+        router.push(`/dashboard/projects/${projectId}`);
     }
   };
 
+  if (loading) {
+    return (
+        <div className="flex items-center justify-center p-8">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="ml-3">Loading rubric editor...</p>
+        </div>
+    );
+  }
 
   if (!activity) {
     return <div className="p-4 text-center">Activity not found or loading...</div>;

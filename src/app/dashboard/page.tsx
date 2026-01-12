@@ -9,7 +9,6 @@ import { getHistoryItems, type HistoryItem } from '@/lib/history';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { mockStudents } from '@/data/mock';
 
 interface ActivityCardProps {
   title: string;

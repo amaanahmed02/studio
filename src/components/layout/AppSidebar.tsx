@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import Image from 'next/image';
+import type { Student } from '@/types';
 
 interface NavItem {
     title: string;
@@ -19,11 +20,19 @@ interface NavItem {
 
 interface AppSidebarProps {
     navItems: NavItem[];
+    studentRecord: Student | null;
 }
 
-export default function AppSidebar({ navItems }: AppSidebarProps) {
+export default function AppSidebar({ navItems, studentRecord }: AppSidebarProps) {
   const pathname = usePathname();
-  const { logout } = useAuth(); // This is now the "keep data" logout
+  const { logout } = useAuth();
+
+  const getStudentNavItemHref = (baseHref: string) => {
+    if (baseHref === '/dashboard/my-progress' && studentRecord) {
+        return `/dashboard/students/${studentRecord.id}`;
+    }
+    return baseHref;
+  };
 
   return (
     <aside className="sticky top-0 h-screen w-64 flex-col border-r bg-sidebar text-sidebar-foreground shadow-sm hidden md:flex">
@@ -36,7 +45,13 @@ export default function AppSidebar({ navItems }: AppSidebarProps) {
       <ScrollArea className="flex-1 px-4">
         <nav className="flex flex-col items-start space-y-2">
           {navItems.map((item) => {
-            const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
+            const href = getStudentNavItemHref(item.href);
+            if (item.href === '/dashboard/my-progress' && !studentRecord) return null;
+
+            const isActive =
+              (item.href !== '/dashboard' && pathname.startsWith(item.href.split('/[')[0])) ||
+              (item.href === '/dashboard/my-progress' && studentRecord && pathname.startsWith(`/dashboard/students/${studentRecord.id}`));
+
             return (
               <Button
                 key={item.title}
@@ -49,7 +64,7 @@ export default function AppSidebar({ navItems }: AppSidebarProps) {
                 )}
                 asChild
               >
-                <Link href={item.href}>
+                <Link href={href}>
                   <item.icon className="mr-3 h-5 w-5" />
                   {item.title}
                 </Link>

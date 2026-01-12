@@ -26,11 +26,13 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { addHistoryItem } from '@/lib/history';
-import { getProjectById, getActivityById, getStudentById, getStudentByUserId } from '@/data/mock';
 import GlobalFilters from '@/components/layout/GlobalFilters';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { FilterProvider } from '@/contexts/FilterContext';
 import Image from 'next/image';
+import type { Student } from '@/types';
+import { createClient } from '@/lib/supabase/client';
+
 
 const facultyNavItems = [
   {
@@ -65,67 +67,36 @@ const studentNavItems = [
   { title: 'My Progress', href: '/dashboard/my-progress', icon: BarChart, keywords: ['progress', 'report'] },
 ];
 
-const getPageTitle = (pathname: string, role: string | null, userId?: string): string | null => {
-  const parts = pathname.split('/').filter(Boolean); // e.g., ['dashboard', 'projects', 'p16...', 'activities', 'a16...', 'rubric']
+const getPageTitle = (pathname: string, role: string | null, studentRecord: Student | null): string | null => {
+  const parts = pathname.split('/').filter(Boolean);
 
   if (pathname === '/dashboard') return null;
   if (pathname === '/dashboard/my-progress') return 'My Progress';
-  
-  // Handle student's own reports page title
-  const student = getStudentByUserId(userId);
-  if (role === 'Student' && parts[1] === 'students' && student && parts[2] === student.id) {
-    return "My Reports";
-  }
 
   const navItems = role === 'Student' ? studentNavItems : facultyNavItems;
 
-  // Exact match first
   const mainNavItem = navItems.find(item => item.href === pathname);
   if (mainNavItem) {
     return mainNavItem.title;
   }
-
-  // Handle dynamic routes
-  if (parts[1] === 'evaluation' && parts.length === 4) {
-    const activityId = parts[2];
-    const studentId = parts[3];
-    const activity = getActivityById(activityId);
-    const student = getStudentById(studentId);
-    if (activity && student) {
-      return `Evaluating ${student.name} for ${activity.name}`;
-    }
-    return 'Student Evaluation';
-  }
-
-  if (parts[1] === 'projects' && parts[3] === 'activities' && parts.length === 6 && parts[5] === 'rubric') {
-    const activityId = parts[4];
-    const activity = getActivityById(activityId);
-    return activity ? `Manage Rubric: ${activity.name}` : 'Manage Rubric';
-  }
-
-  if (parts[1] === 'projects' && parts[3] === 'activities' && parts.length === 6 && parts[5] === 'evaluation') {
-    const activityId = parts[4];
-    const activity = getActivityById(activityId);
-    return activity ? `View Rubric: ${activity.name}` : 'View Rubric';
-  }
   
-  if (parts[1] === 'projects' && parts.length === 3) {
-    const projectId = parts[2];
-    const project = getProjectById(projectId);
-    return project ? `Project: ${project.title}` : 'Project Details';
+  // Student's own report page
+  if (role === 'Student' && parts[1] === 'students' && studentRecord && parts[2] === studentRecord.id) {
+    return "My Reports";
   }
 
-  if (parts[1] === 'students' && parts.length === 3) {
-    const studentIdParam = parts[2];
-    const student = getStudentById(studentIdParam);
-    if (role === 'Student' && student?.userId === userId) {
-        return "My Reports";
-    }
-    return student ? `Profile: ${student.name}` : 'Student Profile';
+  // Simplified titles for dynamic routes
+  if (parts[1] === 'evaluation' && parts.length > 2) return 'Student Evaluation';
+  if (parts[1] === 'projects' && parts.length > 2) {
+    if (parts.includes('rubric')) return 'Manage Rubric';
+    if (parts.includes('evaluation')) return 'View Rubric';
+    if (parts.length === 3) return 'Project Details';
+    return 'Project';
   }
+  if (parts[1] === 'students' && parts.length > 2) return 'Student Profile';
 
   const parentNavItem = navItems.find(item => item.href !== '/dashboard' && pathname.startsWith(item.href.split('/[')[0]));
-  return parentNavItem ? parentNavItem.title : null;
+  return parentNavItem ? parentNavItem.title : 'Dashboard';
 };
 
 
@@ -137,8 +108,10 @@ export default function DashboardLayout({
   const { user, role, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const supabase = createClient();
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const isMobile = useIsMobile();
+  const [studentRecord, setStudentRecord] = useState<Student | null>(null);
   
   useEffect(() => {
     if (!isLoading && !user) {
@@ -146,12 +119,19 @@ export default function DashboardLayout({
     }
   }, [user, isLoading, router]);
 
-  const studentRecord = React.useMemo(() => {
-    if (role === 'Student' && user) {
-        return getStudentByUserId(user.id);
-    }
-    return undefined;
-  }, [role, user]);
+
+  useEffect(() => {
+    const fetchStudentRecord = async () => {
+        if (role === 'Student' && user) {
+            const { data, error } = await supabase.from('students').select('*').eq('userId', user.id).single();
+            if (data) {
+                setStudentRecord(data);
+            }
+        }
+    };
+    fetchStudentRecord();
+  }, [role, user, supabase]);
+
 
   const getStudentNavItemHref = (baseHref: string) => {
     if (baseHref === '/dashboard/my-progress' && studentRecord) {
@@ -167,7 +147,7 @@ export default function DashboardLayout({
         return;
     }
       
-    const title = getPageTitle(pathname, role, user.id);
+    const title = getPageTitle(pathname, role, studentRecord);
     const navItem = navItems.find((item) => pathname.startsWith(item.href) && item.href !== '/dashboard') || navItems.find(item => item.title === 'Projects');
     
     if (title && navItem) {
@@ -177,7 +157,7 @@ export default function DashboardLayout({
             type: navItem.keywords.includes('report') ? 'My Reports' : navItem.title as any,
         }, user.id);
     }
-  }, [pathname, user, role, navItems]);
+  }, [pathname, user, role, navItems, studentRecord]);
 
   const isDashboard = pathname === '/dashboard';
   
@@ -206,13 +186,13 @@ export default function DashboardLayout({
   
   const showBackButton = !mainNavLinks.includes(pathname) && !isStudentOnOwnReport;
 
-  const pageTitle = getPageTitle(pathname, role, user.id);
+  const pageTitle = getPageTitle(pathname, role, studentRecord);
 
   return (
     <FilterProvider>
       <div className="flex h-screen bg-background">
         
-        <AppSidebar navItems={navItems} />
+        <AppSidebar navItems={navItems} studentRecord={studentRecord} />
 
         <Sheet open={isMobileSheetOpen} onOpenChange={setIsMobileSheetOpen}>
           <SheetContent
@@ -241,7 +221,7 @@ export default function DashboardLayout({
                    
                   const isActive =
                     (item.href !== '/dashboard' && pathname.startsWith(item.href.split('/[')[0])) ||
-                    (item.href === '/dashboard/my-progress' && pathname.startsWith('/dashboard/students/'));
+                    (item.href === '/dashboard/my-progress' && studentRecord && pathname.startsWith(`/dashboard/students/${studentRecord.id}`));
 
                   return (
                     <Button

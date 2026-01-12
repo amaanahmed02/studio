@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { mockProjects, getProjectById } from '@/data/mock';
 import type { Activity, Criteria } from '@/types';
 import { evaluationLevels } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -39,7 +38,7 @@ const AddCriteriaForm: React.FC<AddCriteriaFormProps> = ({ onAddCriteria, open, 
       toast({ title: "Error", description: "Weightage must be a number between 1 and 100.", variant: "destructive" });
       return;
     }
-    onAddCriteria({ text, weightage: numWeightage });
+    onAddCriteria({ text, weightage: numWeightage, levelDescriptions: {} });
     setText('');
     setWeightage('');
     setOpen(false);
@@ -85,13 +84,7 @@ export default function EvaluationRubricPage() {
 
 
   useEffect(() => {
-    const proj = getProjectById(projectId);
-    if (proj) {
-      setProjectTitle(proj.title);
-      const act = proj.activities.find(a => a.id === activityId);
-      // Deep copy for local state management
-      setActivity(act ? JSON.parse(JSON.stringify(act)) : undefined);
-    }
+    // This component will be refactored to use Supabase later.
   }, [projectId, activityId]);
 
   const [isAddCriteriaDialogOpen, setIsAddCriteriaDialogOpen] = useState(false);
@@ -121,13 +114,7 @@ export default function EvaluationRubricPage() {
   const handleSaveChanges = () => {
     // In a real app, this would send 'activity' state to the backend.
     if(activity){
-        const projectIndex = mockProjects.findIndex(p => p.id === projectId);
-        if(projectIndex !== -1){
-            const activityIndex = mockProjects[projectIndex].activities.findIndex(a => a.id === activityId);
-            if(activityIndex !== -1){
-                mockProjects[projectIndex].activities[activityIndex] = activity;
-            }
-        }
+      // Mock save logic
     }
     toast({ title: "Changes Saved", description: "Rubric updated successfully (mock save)." });
   };
@@ -232,4 +219,3 @@ export default function EvaluationRubricPage() {
     </div>
   );
 }
-

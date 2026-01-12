@@ -6,7 +6,7 @@ import React, { createContext, useContext, useState, ReactNode, useEffect, useMe
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { createClient } from '@/lib/supabase/client';
-import type { User as SupabaseUser } from '@supabase/supabase-js';
+import type { User as SupabaseUser, AuthError } from '@supabase/supabase-js';
 
 // Extend the signup data type to include optional registerNumber
 type SignupData = Omit<User, 'id' | 'academicYear' | 'session' | 'semester'> & { 
@@ -42,11 +42,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (error && error.code !== 'PGRST116') { // PGRST116: single() found no rows
       console.error('Error fetching user profile:', error);
-      // Don't toast here as it can be noisy on initial load
       return null;
     }
     
-    // If a profile exists, return the combined user object
     if (profile) {
       return {
         id: supabaseUser.id,
@@ -61,8 +59,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
     }
 
-    // If no profile exists yet (e.g., just after signup, before RLS allows read),
-    // return a basic user object from the auth data.
     return {
         id: supabaseUser.id,
         email: supabaseUser.email || null,
@@ -99,11 +95,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-       options: {
-        data: {
-          name: name,
-        },
-      },
     });
 
     if (authError || !authData.user) {
@@ -131,35 +122,35 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (!registerNumber) {
             throw new Error("Register Number is required for student signup.");
         }
-        // For students, we also need to create an entry in the 'students' table.
         const { error: studentError } = await supabase.from('students').insert({
             userId: userId, 
             rollNo: registerNumber,
             name: name,
             email: email,
             institution: institution,
-            // academicYear, session, and semester are set from filters, not signup
         });
         if (studentError) {
              throw new Error(studentError.message || "Failed to create student record.");
         }
     }
 
-    toast({
-      title: "Account Created",
-      description: "Please check your email to verify your account and then log in."
-    });
+    // Since email confirmation is likely disabled for dev, we don't show this toast.
+    // The user will be redirected to login.
+    // toast({
+    //   title: "Account Created",
+    //   description: "Please check your email to verify your account and then log in."
+    // });
     
     router.push('/login');
-  }, [supabase, toast, router]);
+  }, [supabase, router]);
 
   const login = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    router.push('/dashboard');
-  }, [supabase, router]);
+    // Let the onAuthStateChange listener handle the redirect
+  }, [supabase]);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();

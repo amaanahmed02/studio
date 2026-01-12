@@ -17,7 +17,7 @@ import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
-import { predefinedActivityTemplates, getStudentActivityStatus } from '@/data/mock';
+import { predefinedActivityTemplates } from '@/data/mock';
 
 interface AddActivityFormProps {
   projectId: string;
@@ -251,7 +251,7 @@ export default function ProjectDetailPage() {
     setLoading(true);
     const { data, error } = await supabase
       .from('projects')
-      .select('*, activities:activities(*)')
+      .select('*, activities(*)')
       .eq('id', projectId)
       .single();
 
@@ -260,8 +260,6 @@ export default function ProjectDetailPage() {
       toast({ title: "Error", description: "Failed to fetch project details.", variant: "destructive" });
       setProject(null);
     } else {
-      // Supabase returns related records as an array. We need to handle this.
-      // The `activities` are already part of the `data` object.
       setProject(data as Project);
     }
     setLoading(false);
@@ -362,26 +360,9 @@ export default function ProjectDetailPage() {
     }
   };
 
-  // Student-specific logic will need to be adapted once student evaluations are in Supabase.
-  // For now, it will use the mock function.
   const studentActivityStatuses = useMemo(() => {
-    if (!project || role !== 'Student' || !user) {
-        return project?.activities || [];
-    }
-    // const studentRecord = getStudentByUserId(user.id);
-    // if (!studentRecord) {
-    //     return project.activities;
-    // }
-    // This part will need to fetch statuses from Supabase.
-    // For now, it's illustrative.
-    return project.activities.map(activity => {
-        // const statusInfo = getStudentActivityStatus(studentRecord.id, activity.id);
-        return {
-            ...activity,
-            studentStatus: "Pending", // Placeholder
-        };
-    });
-  }, [project, role, user]);
+    return project?.activities || [];
+  }, [project]);
 
 
   const usedTemplateNames = useMemo(() => {
@@ -580,5 +561,3 @@ export default function ProjectDetailPage() {
     </div>
   );
 }
-
-    
