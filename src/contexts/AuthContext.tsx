@@ -1,7 +1,7 @@
 
 'use client';
 
-import type { User, UserRole } from '@/types';
+import type { User, UserRole, Student } from '@/types';
 import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -20,6 +20,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   signup: (userData: SignupData) => Promise<void>;
+  studentRecord: Student | null;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -27,6 +28,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const supabase = createClient();
   const [user, setUser] = useState<User | null>(null);
+  const [studentRecord, setStudentRecord] = useState<Student | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const { toast } = useToast();
@@ -42,7 +44,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         if (error) {
           console.error("Error fetching user profile:", error);
-          if (error.code === 'PGRST116') { // "Object not found"
+          if (error.code === '42501') { // RLS policy violation
+             toast({
+                title: "Permission Denied",
+                description: "You are not allowed to read your user profile. Please check your database's Row Level Security (RLS) policies for the 'profiles' table.",
+                variant: "destructive",
+                duration: 10000
+             });
+          } else if (error.code === 'PGRST116') { // "Object not found"
              toast({
                 title: "Profile Missing",
                 description: "Your user exists but a profile could not be found. Logging out.",
@@ -53,6 +62,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           await supabase.auth.signOut();
         } else if (profile) {
           setUser(profile as User);
+
+          if ((profile as User).role === 'Student') {
+            const { data: studentProfile, error: studentError } = await supabase
+              .from('students')
+              .select('*')
+              .eq('userId', profile.id)
+              .single();
+
+            if (studentError) {
+              console.error("Error fetching student record:", studentError);
+              setStudentRecord(null);
+            } else {
+              setStudentRecord(studentProfile as Student);
+            }
+          }
+
         } else {
             setUser(null);
         }
@@ -63,6 +88,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     } else {
       setUser(null);
+      setStudentRecord(null);
     }
     setIsLoading(false);
   }, [supabase, toast]);
@@ -189,11 +215,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         router.push('/login');
 
     } catch(error: any) {
-        // If any of the database insertions fail, we should delete the created auth user
-        // to allow them to try signing up again.
         if (userId) {
-            // NOTE: This requires admin privileges, so this will fail. A better approach
-            // is an edge function, but for client-side only, we log the issue.
             console.error("Failed to create profile or student record. A user was created in auth but their profile is missing. Manual cleanup may be required.", error);
         }
         throw new Error(`Failed to save profile information: ${error.message}`);
@@ -206,7 +228,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading,
     login,
     logout,
-    signup
+    signup,
+    studentRecord
   };
 
   return (

@@ -34,7 +34,7 @@ import { Badge } from '../ui/badge';
 interface AppHeaderProps {
   userName: string;
   onMenuButtonClick?: () => void;
-  studentRecord?: Student;
+  studentRecord: Student | null;
 }
 
 export default function AppHeader({ userName, onMenuButtonClick, studentRecord }: AppHeaderProps) {

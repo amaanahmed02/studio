@@ -102,11 +102,10 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, role, isLoading, logout } = useAuth();
+  const { user, role, isLoading, logout, studentRecord } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
-  const [studentRecord, setStudentRecord] = useState<Student | null>(null);
   
   useEffect(() => {
     if (!isLoading && !user) {
