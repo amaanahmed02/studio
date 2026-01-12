@@ -54,7 +54,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           } else if (error.code === 'PGRST116') { // "Object not found"
              toast({
                 title: "Profile Missing",
-                description: "Your user exists but a profile could not be found. Logging out.",
+                description: "Your user exists but a profile could not be found. This might be due to a race condition during signup. Please try again or contact support.",
                 variant: "destructive"
              });
           }
@@ -70,11 +70,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               .eq('userId', profile.id)
               .single();
 
-            if (studentError) {
+            if (studentError && studentError.code !== 'PGRST116') { // Ignore if student record not found
               console.error("Error fetching student record:", studentError);
               setStudentRecord(null);
             } else {
-              setStudentRecord(studentProfile as Student);
+              setStudentRecord(studentProfile as Student | null);
             }
           }
 
@@ -146,15 +146,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { email, password, name, role, institution, department, registerNumber } = userData;
+    const { email, password, ...profileData } = userData;
 
-    // First, create the user in the auth schema
+    // We pass the profile data along with the signup request.
+    // The database trigger will handle creating the profile.
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
-          name: name,
+          name: profileData.name,
+          role: profileData.role,
+          institution: profileData.institution,
+          department: profileData.department,
+          register_number: profileData.registerNumber
         },
       },
     });
@@ -166,60 +171,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!authData.user) {
         throw new Error("Signup succeeded but no user was returned.");
     }
-    const userId = authData.user.id;
     
-    try {
-        // Next, insert the profile into the public profiles table
-        const { error: profileError } = await supabase
-            .from('profiles')
-            .insert({
-                id: userId,
-                name,
-                email,
-                role,
-                institution,
-                department,
-            });
+    toast({
+        title: "Signup Successful",
+        description: "Please check your email to verify your account and log in.",
+    });
 
-        if (profileError) {
-            throw profileError;
-        }
-
-        // If the role is 'Student', also create an entry in the 'students' table
-        if (role === 'Student' && registerNumber) {
-            const { error: studentError } = await supabase
-                .from('students')
-                .insert({
-                    userId: userId,
-                    name: name,
-                    rollNo: registerNumber,
-                    email: email,
-                    institution: institution,
-                    department: department,
-                     // These are placeholder values as they should be set by filters
-                    academicYear: '2024-2025',
-                    session: 'Odd',
-                    semester: '1'
-                });
-
-            if (studentError) {
-                throw studentError;
-            }
-        }
-
-        toast({
-            title: "Signup Successful",
-            description: "Please check your email to verify your account and log in.",
-        });
-
-        router.push('/login');
-
-    } catch(error: any) {
-        if (userId) {
-            console.error("Failed to create profile or student record. A user was created in auth but their profile is missing. Manual cleanup may be required.", error);
-        }
-        throw new Error(`Failed to save profile information: ${error.message}`);
-    }
+    router.push('/login');
   };
 
   const value = {
