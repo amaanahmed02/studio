@@ -181,8 +181,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (error) {
       throw new Error(error.message || "Invalid email or password.");
     }
-    // onAuthStateChange handles the rest (fetching profile, setting user)
-    // We explicitly redirect here to solve the "infinite loading" button issue.
+    // onAuthStateChange handles fetching profile and setting state.
+    // The redirect will happen automatically in the useEffect hook.
     router.push('/dashboard');
   }, [supabase, router]);
 
