@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -20,6 +21,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const { toast } = useToast();
+  const router = useRouter();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,7 +38,8 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password); 
-      // Navigation is handled by the AuthContext's effect
+      // Manually redirect on success
+      router.push('/dashboard');
     } catch (error) {
       toast({
         title: "Login Failed",
