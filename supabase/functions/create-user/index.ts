@@ -1,2 +1,0 @@
--- This file is intentionally blank. The faulty trigger has been removed from the database via the cleanup.sql script.
--- All user profile creation logic is now handled explicitly in the AuthContext.
