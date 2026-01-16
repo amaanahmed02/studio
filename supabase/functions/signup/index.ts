@@ -2,7 +2,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 
-// This function handles the entire signup process atomically.
+// This function handles the entire signup process atomically using admin privileges.
 Deno.serve(async (req) => {
   // 1. Handle CORS preflight request
   if (req.method === 'OPTIONS') {
@@ -12,35 +12,32 @@ Deno.serve(async (req) => {
   try {
     const { email, password, name, role, institution, department, registerNumber } = await req.json();
 
-    // 2. Create a standard public Supabase client to sign up the user.
-    // This is the correct client to use for public-facing operations like signup.
-    const supabase = createClient(
+    // 2. Create a Supabase admin client to perform all operations.
+    // This is necessary for server-side user creation and profile insertion.
+    const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
-    
-    // 3. Create the new user in Supabase Auth.
-    // This correctly handles password hashing and email verification flow.
-    // By default, Supabase sends a confirmation email.
-    const { data: { user }, error: authError } = await supabase.auth.signUp({
+
+    // 3. Create the new user in Supabase Auth using the admin client.
+    // `email_confirm: true` makes the user active immediately, bypassing email verification.
+    // This is useful for development and assumes 'Enable email confirmations' is ON in Supabase Auth settings.
+    const { data: { user }, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email,
       password,
+      email_confirm: true,
+      user_metadata: { name: name }
     });
 
     if (authError) {
+      // If user already exists, authError.message will contain "User already registered"
       throw new Error(`Auth error: ${authError.message}`);
     }
     if (!user) {
       throw new Error('User creation failed, user object was not returned.');
     }
 
-    // 4. Now, create a Supabase admin client to insert profile data, bypassing RLS.
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
-
-    // 5. Insert the user's profile into the public.profiles table.
+    // 4. Insert the user's profile into the public.profiles table.
     const { error: profileError } = await supabaseAdmin
       .from('profiles')
       .insert({
@@ -58,7 +55,7 @@ Deno.serve(async (req) => {
       throw new Error(`Profile creation error: ${profileError.message}`);
     }
 
-    // 6. If the user is a student, create a corresponding record in the public.students table.
+    // 5. If the user is a student, create a corresponding record in the public.students table.
     if (role === 'Student' && registerNumber) {
       const { error: studentError } = await supabaseAdmin
         .from('students')
@@ -82,7 +79,7 @@ Deno.serve(async (req) => {
       }
     }
     
-    // 7. Success
+    // 6. Success
     return new Response(JSON.stringify({ message: 'User created successfully' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
@@ -91,6 +88,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     // Log the actual error to the function logs for better debugging
     console.error('Error in signup function:', err.message);
+    // Return the specific error message in the response
     return new Response(JSON.stringify({ error: err.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
