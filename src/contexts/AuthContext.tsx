@@ -158,7 +158,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (userData: SignupData) => {
-    const { data, error } = await supabase.functions.invoke('signup', {
+    const { data, error } = await supabase.functions.invoke('create-user', {
       body: userData,
     });
 
