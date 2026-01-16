@@ -20,16 +20,13 @@ function AuthRedirect() {
     }
   }, [user, isLoading, router]);
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  // Fallback, though useEffect should redirect.
-  return null; 
+  // Always render the loader. The redirect will happen client-side after hydration.
+  // This prevents a hydration error by ensuring the server and initial client render are identical.
+  return (
+    <div className="flex min-h-screen items-center justify-center">
+      <Loader2 className="h-12 w-12 animate-spin text-primary" />
+    </div>
+  );
 }
 
 export default function HomePage() {
