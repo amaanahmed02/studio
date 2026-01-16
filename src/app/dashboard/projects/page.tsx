@@ -149,17 +149,19 @@ export default function ProjectsPage() {
       query = query.eq('session', session);
       query = query.eq('semester', semester);
 
-      // Faculty sees projects for their institution, Admin sees all for the filters
-      if (role === 'Faculty' && user.institution) {
+      // Faculty/Student sees projects for their institution, Admin sees for the selected filter
+      if (role === 'Faculty' || role === 'Student') {
         query = query.eq('institution', user.institution);
       } else if (role === 'Admin' && institution) {
         query = query.eq('institution', institution);
-      } else if (role === 'Student' && user.institution) {
-         // Students see projects matching their assigned institution
-         query = query.eq('institution', user.institution);
+      } else {
+        // If role isn't determined or doesn't have an institution, fetch nothing.
+        setProjects([]);
+        setLoading(false);
+        return;
       }
 
-      const { data, error } = await query;
+      const { data, error } = await query.order('title', { ascending: true });
 
       if (error) {
         toast({
@@ -174,7 +176,11 @@ export default function ProjectsPage() {
       setLoading(false);
     };
 
-    fetchProjects();
+    if (filtersSet) {
+      fetchProjects();
+    } else {
+      setProjects([]); // Clear projects if filters are not set
+    }
   }, [filtersSet, academicYear, session, semester, institution, user, supabase, role, toast]);
   
   const handleAddProject = async (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
@@ -206,7 +212,7 @@ export default function ProjectsPage() {
     if (error) {
       toast({ title: "Failed to add project", description: error.message, variant: "destructive" });
     } else if (data) {
-      setProjects(prev => [...prev, data as Project]);
+      setProjects(prev => [...prev, data as Project].sort((a, b) => a.title.localeCompare(b.title)));
       toast({ title: "Project added successfully!" });
     }
   };
@@ -340,3 +346,5 @@ export default function ProjectsPage() {
     </div>
   );
 }
+
+    
