@@ -1,4 +1,3 @@
-
 "use client";
 import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -23,7 +22,6 @@ import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import Image from 'next/image';
 import { useFilters } from '@/contexts/FilterContext';
-import { createClient } from '@/lib/supabase/client';
 
 const AddProjectForm = ({ onAddProject, open, setOpen }: { onAddProject: (project: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => void, open: boolean, setOpen: (open: boolean) => void }) => {
   const [title, setTitle] = useState('');
@@ -126,7 +124,6 @@ const RemoveProjectDialog = ({ open, setOpen, projects, onRemoveProject }: {
 
 
 export default function ProjectsPage() {
-  const supabase = createClient();
   const { user, role } = useAuth();
   const { filtersSet, academicYear, session, semester, institution } = useFilters();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -137,95 +134,19 @@ export default function ProjectsPage() {
   const { toast } = useToast();
   
   useEffect(() => {
-    const fetchProjects = async () => {
-      if (!filtersSet || !user) return;
-
-      setLoading(true);
-      
-      let query = supabase.from('projects').select('*');
-      
-      // Apply filters
-      query = query.eq('academicYear', academicYear);
-      query = query.eq('session', session);
-      query = query.eq('semester', semester);
-
-      // Faculty/Student sees projects for their institution, Admin sees for the selected filter
-      if (role === 'Faculty' || role === 'Student') {
-        query = query.eq('institution', user.institution);
-      } else if (role === 'Admin' && institution) {
-        query = query.eq('institution', institution);
-      } else {
-        // If role isn't determined or doesn't have an institution, fetch nothing.
-        setProjects([]);
-        setLoading(false);
-        return;
-      }
-
-      const { data, error } = await query.order('title', { ascending: true });
-
-      if (error) {
-        toast({
-          title: "Error fetching projects",
-          description: error.message,
-          variant: "destructive"
-        });
-        setProjects([]);
-      } else {
-        setProjects(data as Project[]);
-      }
-      setLoading(false);
-    };
-
     if (filtersSet) {
-      fetchProjects();
+        setLoading(false);
     } else {
-      setProjects([]); // Clear projects if filters are not set
+      setProjects([]);
     }
-  }, [filtersSet, academicYear, session, semester, institution, user, supabase, role, toast]);
+  }, [filtersSet]);
   
   const handleAddProject = async (newProjectData: Omit<Project, 'id' | 'activities' | 'allActivities' | 'academicYear' | 'session' | 'semester' | 'institution'>) => {
-    if (!filtersSet || !user) {
-      toast({ title: "Filters required", description: "Please set all filters before adding a project.", variant: "destructive" });
-      return;
-    }
-    
-    const projectInstitution = role === 'Admin' ? institution : user.institution;
-    if (!projectInstitution) {
-      toast({ title: "Institution required", description: "An institution must be selected or assigned.", variant: "destructive" });
-      return;
-    }
-    
-    const { data, error } = await supabase
-      .from('projects')
-      .insert([{
-        ...newProjectData,
-        academicYear,
-        session,
-        semester,
-        institution: projectInstitution,
-        activities: [],
-        allActivities: [],
-      }])
-      .select()
-      .single();
-
-    if (error) {
-      toast({ title: "Failed to add project", description: error.message, variant: "destructive" });
-    } else if (data) {
-      setProjects(prev => [...prev, data as Project].sort((a, b) => a.title.localeCompare(b.title)));
-      toast({ title: "Project added successfully!" });
-    }
+    toast({ title: "Functionality Removed", description: "Data operations are disabled.", variant: "destructive" });
   };
   
   const handleRemoveProject = async (projectId: string) => {
-    const { error } = await supabase.from('projects').delete().eq('id', projectId);
-
-    if (error) {
-      toast({ title: "Failed to remove project", description: error.message, variant: "destructive" });
-    } else {
-      setProjects(prev => prev.filter(p => p.id !== projectId));
-      toast({ title: "Project removed." });
-    }
+    toast({ title: "Functionality Removed", description: "Data operations are disabled.", variant: "destructive" });
   };
 
   const displayedProjects = useMemo(() => {
@@ -346,5 +267,3 @@ export default function ProjectsPage() {
     </div>
   );
 }
-
-    
