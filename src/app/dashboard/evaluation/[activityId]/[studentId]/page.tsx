@@ -13,8 +13,6 @@ import { Save, UserCircle, Calculator, Check, Circle, FileDown, Loader2 } from '
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const MAX_SCORE_PER_CRITERIA = Math.max(...evaluationLevels.map(l => l.score));
@@ -111,7 +109,7 @@ export default function StudentEvaluationPage() {
   const handleExportPdf = () => {
     toast({
         title: "Not Implemented",
-        description: "Exporting requires a backend connection.",
+        description: "Exporting requires a backend connection. The export library must be dynamically imported here.",
         variant: "destructive"
     });
   };
