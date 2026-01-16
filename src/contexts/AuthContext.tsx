@@ -43,12 +43,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           .single();
         
         if (error) {
-           // Now we safely check if the error is a PostgrestError
            const isPgrstError = (e: any): e is PostgrestError => e && typeof e.code === 'string';
           
            console.error("Error fetching user profile:", error);
            
-           if (isPgrstError(error) && error.code === 'PGRST116') { // "Object not found" -> RLS returned 0 rows
+           if (isPgrstError(error) && error.code === 'PGRST116') {
              toast({
                 title: "Profile Not Found",
                 description: "We couldn't find your profile. Please contact support.",
@@ -85,7 +84,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             setUser(null);
         }
       } catch (e) {
-          console.error("A catch-block error occurred while fetching profile:", e);
+          if (e instanceof Error && e.name === 'AbortError') {
+            console.log('Profile fetch was aborted. This is expected during fast refresh.');
+            return;
+          }
+          console.error("A critical error occurred while fetching profile:", e);
           setUser(null);
           await supabase.auth.signOut();
       }
@@ -94,7 +97,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setStudentRecord(null);
     }
     setIsLoading(false);
-  }, [supabase, toast]);
+  }, [supabase, toast, router]);
 
 
   useEffect(() => {
