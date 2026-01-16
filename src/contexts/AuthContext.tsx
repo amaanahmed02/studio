@@ -19,47 +19,46 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// This is a placeholder user. In a real app, this would be null when logged out.
-// We provide a default user to prevent pages from breaking immediately after removing Supabase.
-const placeholderUser: User = {
-    id: '1',
-    name: 'Placeholder User',
-    email: 'user@example.com',
-    role: 'Faculty',
-    institution: 'Placeholder Institution',
-    department: 'Placeholder Dept'
-};
-
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(placeholderUser); // Start with a placeholder user
-  const [isLoading, setIsLoading] = useState(false); // Not loading by default now
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true); // Start in a loading state
   const router = useRouter();
   const { toast } = useToast();
 
+  useEffect(() => {
+    // In a real app, you would check for an active session here.
+    // For now, we simulate this check and assume no user is logged in.
+    setUser(null);
+    setIsLoading(false);
+  }, []);
+
   const login = async (email: string, password: string) => {
-    toast({ title: 'Auth Disabled', description: 'Login functionality has been removed.' });
-    console.log('Attempted login:', { email, password });
-    // In a real app, you would set the user state upon successful login.
-    // For now, we'll just log to the console.
-    setUser(placeholderUser);
-    router.push('/dashboard');
+    toast({ 
+        title: 'Auth Not Implemented', 
+        description: 'Login functionality needs to be connected to a backend.',
+        variant: 'destructive',
+    });
+    console.log('Login attempt with:', { email, password });
   };
 
   const logout = () => {
-    toast({ title: 'Auth Disabled', description: 'Logout functionality has been removed.' });
+    toast({ title: 'Logged Out', description: 'You have been logged out.' });
     setUser(null);
     router.push('/login');
   };
 
   const signup = async (userData: SignupData) => {
-    toast({ title: 'Auth Disabled', description: 'Signup functionality has been removed.' });
-    console.log('Attempted signup:', userData);
-    router.push('/login');
+    toast({
+        title: 'Signup Not Implemented',
+        description: 'Signup functionality needs to be connected to a backend.',
+        variant: 'destructive',
+    });
+    console.log('Signup attempt with:', userData);
   };
   
-  // This effect will redirect if the user state becomes null (e.g., after "logout")
+  // This effect handles redirection based on auth state.
   useEffect(() => {
-    if (!isLoading && !user && window.location.pathname.startsWith('/dashboard')) {
+    if (!isLoading && !user && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/signup') && !window.location.pathname.startsWith('/forgot-password')) {
         router.replace('/login');
     }
   }, [user, isLoading, router]);
@@ -71,7 +70,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     login,
     logout,
     signup,
-    studentRecord: null // No student record without a database
+    studentRecord: null // No student record without a backend.
   };
 
   return (
